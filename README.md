@@ -34,13 +34,7 @@ Repositorio para el análisis transcriptómico, de splicing alternativo estratif
 │   ├── alphagenome_predictions.ipynb  # Scoring de impacto en splicing con AlphaGenome
 │   └── alphagenome_plots.ipynb        # Visualización de tracks y Sashimi predichos
 ├── references/
-│   └── MYBPC3.gtf                     # Anotación génica de referencia de MYBPC3
-├── docs/
-│   └── figures/alphagenome/           # Figuras PNG de predicciones por variante
-├── data/                              # [IGNORADO] BAM/BAI, matrices de conteo y metadatos clínicos
-├── results/                           # [IGNORADO] Salidas de rMATS, Sashimi, DESeq2, HTML y PDFs
-├── logs/                              # [IGNORADO] Logs de ejecución
-└── archive/                           # [IGNORADO] Entregables e históricos locales
+│   └── MYBPC3.gtf                     # Anotación génica de referencia 
 ```
 
 ---
