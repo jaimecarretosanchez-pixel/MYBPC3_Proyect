@@ -1,0 +1,12 @@
+name: rmats
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.10
+  - rmats>=4.3.0
+  - rmats2sashimiplot
+  - samtools
+  - star>=2.7.11b
+  - poppler

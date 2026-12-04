@@ -1,0 +1,69 @@
+# --- Secretos y entorno local ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+*secret*
+.agent/
+
+# --- Entornos virtuales y cachés ---
+.venv/
+venv/
+.conda/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.Rhistory
+.RData
+.Rproj.user/
+*.Ruserdata
+
+# --- Temporales del SO / Office / disco externo ---
+.DS_Store
+Thumbs.db
+~$*
+.~lock.*#
+.fuse_hidden*
+*.log
+*.tmp
+tmp/
+
+# --- Datos genómicos, matrices y binarios pesados ---
+*.bam
+*.bai
+*.cram
+*.crai
+*.sam
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.hdf5
+*.h5
+*.h5ad
+*.zarr/
+*.sj/
+*.zip
+*.tar.gz
+*.rds
+*.RData
+
+# --- Datos clínicos, metadatos privados y hojas de cálculo ---
+*.xlsx
+*.xls
+*.ods
+*DEseq2*.csv
+*jaime*
+*Serena*
+*.html
+
+# --- Carpetas privadas, resultados, logs y archivo ---
+data/
+results/
+logs/
+archive/
+config/private/
+docs/figures/alphagenome

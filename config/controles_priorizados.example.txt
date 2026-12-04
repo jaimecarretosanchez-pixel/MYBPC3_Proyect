@@ -1,0 +1,3 @@
+data/alignment/samples/Controles/CTRL_01.bam
+data/alignment/samples/Controles/CTRL_02.bam
+data/alignment/samples/Controles/CTRL_03.bam

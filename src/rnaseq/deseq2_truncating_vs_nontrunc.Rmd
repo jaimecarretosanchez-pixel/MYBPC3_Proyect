@@ -1,0 +1,634 @@
+---
+title: "Truncantes_No_2.0"
+output: html_document
+date: "2026-10-02"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, message=FALSE, warning=FALSE}
+library(DESeq2)
+library(dplyr)
+library(tidyr)
+library(tibble)
+library(EnhancedVolcano)
+library(ggplot2)
+library(ComplexHeatmap)
+library(pheatmap)
+library(RColorBrewer)
+library(circlize)
+library(ggVennDiagram)
+```
+
+```{r}
+# Configuración portable de rutas
+PROJECT_ROOT <- Sys.getenv("PROJECT_ROOT", unset = normalizePath("../..", mustWork = FALSE))
+DATA_DIR <- file.path(PROJECT_ROOT, "data", "rnaseq")
+RESULTS_DIR <- file.path(PROJECT_ROOT, "results", "rnaseq", "Version_2.0")
+CSV_OUT_DIR <- file.path(RESULTS_DIR, "CSV_Resultados")
+FIG_OUT_DIR <- file.path(RESULTS_DIR, "Imagenes")
+
+dir.create(CSV_OUT_DIR, recursive = TRUE, showWarnings = FALSE)
+dir.create(file.path(FIG_OUT_DIR, "VolcanoPlots"), recursive = TRUE, showWarnings = FALSE)
+dir.create(file.path(FIG_OUT_DIR, "DiagramaVenn"), recursive = TRUE, showWarnings = FALSE)
+
+METADATA_FILE <- Sys.getenv(
+  "RNASEQ_METADATA_FILE",
+  unset = file.path(DATA_DIR, "metadata", "samples_metadata.csv")
+)
+
+# Cargar matriz de cuentas
+counts <- read.csv(file.path(DATA_DIR, "counts", "mRNA_genes_readcount.csv")) %>%
+  column_to_rownames(var = "geneID")
+
+# Cargar diccionario de genes (evitando duplicados)
+genes <- read.csv(file.path(DATA_DIR, "counts", "mRNA_gene.FPKM.csv")) %>%
+  dplyr::select(gene_id, gene_name) %>%
+  distinct(gene_id, .keep_all = TRUE)
+
+# Cargar y preparar metadatos
+metadata <- read.csv(METADATA_FILE, sep = '\t') %>%
+  mutate(
+    Condicion = factor(grupo_0ctrl_1pac, levels = c(0, 1), labels = c("Control", "HCM")),
+    Origin = factor(
+      Origen_muestra_tejido_txt,
+      levels = c("3. Exitus", "1. Miectomia", "2. Trasplante"),
+      labels = c("Exitus", "Myectomy", "Transplant")
+    ),
+    Truncante = factor(
+      truncanteLoF1_NOtruncante0_ctrl2,
+      levels = c(0,1,2),
+      labels = c('No Truncante', 'Truncante', 'Control')
+    )
+  )
+
+metadata$Storage_Category <- cut(
+  metadata$almacenamiento_meses,
+  breaks = c(-Inf, 6, 36, Inf),
+  labels = c("Short (<6m)", "Medium (6-36m)", "Long (>36m)"),
+  include.lowest = TRUE
+)
+
+# Intersección y alineación estricta entre cuentas y metadatos
+muestras <- intersect(colnames(counts), metadata$ID_CSS_NOVOGENE)
+df_counts <- counts[, muestras]
+metadata <- metadata %>%
+  filter(ID_CSS_NOVOGENE %in% muestras) %>%
+  arrange(match(ID_CSS_NOVOGENE, colnames(df))) %>%
+  column_to_rownames(var = "ID_CSS_NOVOGENE") 
+```
+
+```{r}
+metadata$Truncante <- droplevels(factor(metadata$Truncante))
+metadata$Truncante <- relevel(metadata$Truncante, ref = "Control")
+metadata <- metadata %>%
+  mutate(almacenamiento_escalado = as.numeric(scale(almacenamiento_meses)))
+
+
+
+dds <- DESeqDataSetFromMatrix(
+  countData = df_counts,
+  colData   = metadata,
+  design    = ~ Truncante
+)
+
+guardar <- rowSums(counts(dds) >= 10) >= 3
+dds <- dds[guardar, ]
+```
+
+### Modelo sin ajustar
+
+```{r}
+dds_sinajustar <- DESeq(dds)
+```
+
+```{r}
+res_sin_ajustar_truncante_vs_no <- results(
+  dds_sinajustar,
+  contrast = c('Truncante', 'Truncante', 'No Truncante'),
+  alpha = 0.05
+)
+
+res_sin_ajustar_Truncante_vs_Control <- results(
+  dds_sinajustar,
+  name = 'Truncante_Truncante_vs_Control',
+  alpha = 0.05)
+
+res_sin_ajustar_No_vs_Control <- results(
+  dds_sinajustar,
+  name = 'Truncante_No.Truncante_vs_Control',
+  alpha = 0.05 
+)
+```
+
+
+```{r}
+res_sin_ajustar_Truncante_vs_Control <- as.data.frame(res_sin_ajustar_Truncante_vs_Control) %>%
+   rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+
+res_sin_ajustar_No_vs_Control <- as.data.frame(res_sin_ajustar_No_vs_Control) %>%
+  rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+res_sin_ajustar_truncante_vs_no <- as.data.frame(res_sin_ajustar_truncante_vs_no) %>%
+  rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+
+significativos_Trucantes_Control <- res_sin_ajustar_Truncante_vs_Control %>%
+  filter(!is.na(padj)) %>%
+  filter(padj < 0.05) %>%
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+significativos_No_Control <- res_sin_ajustar_No_vs_Control %>%
+  filter(!is.na(padj)) %>%
+  filter(padj < 0.05) %>%
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+significativos_Truncante_NoTruncante <- res_sin_ajustar_truncante_vs_no %>%
+  filter(!is.na(padj)) %>%
+  filter(padj < 0.05) %>%
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+
+write.csv(significativos_Trucantes_Control,
+          file.path(CSV_OUT_DIR, 'Truncating vs Control (Without Adjusting)_2.0.csv'),
+          row.names = FALSE)
+write.csv(significativos_No_Control,
+          file.path(CSV_OUT_DIR, 'No Truncating vs Control (Without Adjusting)_2.0.csv'),
+          row.names = FALSE)
+write.csv(significativos_Truncante_NoTruncante,
+          file.path(CSV_OUT_DIR, 'Truncating vs No Truncating (Without Adjusting)_2.0.csv'),
+          row.names = FALSE)
+```
+
+## Volcano Plots
+
+```{r}
+pCutoff   <- 10e-6    
+FCcutoff  <- 1
+pCutoff_hline <- 10e-23  # cutoff extra estricto
+
+df <- res_sin_ajustar_Truncante_vs_Control
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+a <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between Truncating and Controls',
+  subtitle = 'Without Adjusting',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'Truncante_Control_Sinajustar_2.0.pdf'), plot = a, dpi = 500, width = 10, height = 10)
+a
+```
+
+```{r}
+pCutoff   <- 10e-6    
+FCcutoff  <- 1
+pCutoff_hline <- 10e-12  # cutoff extra estricto
+
+df <- res_sin_ajustar_No_vs_Control
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+# solo para los que superan el hline estricto 
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+b <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between No Truncating and Controls',
+  subtitle = 'Without Adjusting',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+b
+
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'NoTrucante_Control_Sinajustar_2.0.pdf'), plot = b, dpi = 500, width = 10, height = 10)
+```
+
+```{r}
+pCutoff   <- 10e-6
+FCcutoff  <- 1
+pCutoff_hline <- 10e-7  # cutoff extra estricto
+
+df <- res_sin_ajustar_truncante_vs_no
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+# solo para los que superan el hline estricto 
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+c <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between Truncating and No Truncating',
+  subtitle = 'Without Adjusting',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+c
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'Truncante_No_Sinajustar_2.0.pdf'), plot = c,dpi = 500, width = 10, height = 10)
+```
+
+### Ajustando por Almacenamiento 
+
+```{r}
+dds_almacenamiento <- DESeqDataSetFromMatrix(
+  countData = df_counts,
+  colData   = metadata,
+  design    = ~ almacenamiento_escalado + Truncante
+)
+
+dds_almacenamiento <- dds_almacenamiento[guardar, ]
+dds_almacenamiento <- DESeq(dds_almacenamiento)
+
+res_almacenamiento_Truncante_Control <- results(
+  dds_almacenamiento,
+  name = 'Truncante_Truncante_vs_Control',
+  alpha = 0.05
+)
+
+res_almacenamiento_No_control <- results(
+  dds_almacenamiento,
+  name = 'Truncante_No.Truncante_vs_Control',
+  alpha = 0.05
+)
+
+res_almacenamiento_truncante_no <- results(
+  dds_almacenamiento,
+  contrast = c('Truncante', 'Truncante', 'No Truncante'),
+  alpha = 0.05
+)
+```
+
+```{r}
+res_almacenamiento_Truncante_Control <- as.data.frame(res_almacenamiento_Truncante_Control) %>%
+  rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+res_almacenamiento_No_control <- as.data.frame(res_almacenamiento_No_control) %>%
+  rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+res_almacenamiento_truncante_no <- as.data.frame(res_almacenamiento_truncante_no) %>%
+  rownames_to_column(var = 'geneID') %>%
+  left_join(genes, by = c('geneID' = 'gene_id')) %>%
+  filter(!grepl("^XLOC_", geneID)) %>%
+  filter(!grepl("^MT-", gene_name)) %>%
+  filter(!grepl("^(AC|AL|AF|AP)[0-9]", gene_name)) %>%
+  relocate(gene_name, .after = geneID)
+
+
+significativos_almacenamiento_Truncante_Control <- res_almacenamiento_Truncante_Control %>%
+  filter(!is.na(padj)) %>%        
+  filter(padj < 0.05) %>%           
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+significativos_almacenamiento_NoTruncate_Control <- res_almacenamiento_No_control %>%
+  filter(!is.na(padj)) %>%        
+  filter(padj < 0.05) %>%           
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+significativos_almacenamiento_Truncante_NoTruncante <- res_almacenamiento_truncante_no %>%
+  filter(!is.na(padj)) %>%        
+  filter(padj < 0.05) %>%           
+  filter(abs(log2FoldChange) > 2) %>%
+  arrange(padj)
+
+
+write.csv(significativos_almacenamiento_Truncante_Control,
+          file.path(CSV_OUT_DIR, 'Truncating vs Control (Adjusted by Months of Storage)_2.0.csv'),
+          row.names = FALSE)
+write.csv(significativos_almacenamiento_NoTruncate_Control,
+          file.path(CSV_OUT_DIR, 'No Truncating vs Control (Adjusted by Months of Storage)_2.0.csv'),
+          row.names = FALSE)
+write.csv(significativos_almacenamiento_Truncante_NoTruncante,
+          file.path(CSV_OUT_DIR, 'Truncating vs No Truncating (Adjusted by Months of Storage)_2.0.csv'),
+          row.names = FALSE)
+```
+
+
+#### Volcano Plots
+
+```{r}
+pCutoff   <- 10e-6
+FCcutoff  <- 1
+pCutoff_hline <- 10e-17  # cutoff extra estricto
+
+df <- res_almacenamiento_Truncante_Control
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+# solo para los que superan el hline estricto 
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+
+d <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between Truncating and Controls',
+  subtitle = 'Adjusted by Months of Storage',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+d
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'Truncante_Control_Almacenamiento_2.0.pdf'), plot = d, dpi = 500, width = 10, height = 10)
+```
+
+```{r}
+pCutoff   <- 10e-6
+FCcutoff  <- 1
+pCutoff_hline <- 10e-13  # cutoff extra estricto
+
+df <- res_almacenamiento_No_control
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+# solo para los que superan el hline estricto 
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+e <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between No Truncating and Controls',
+  subtitle = 'Adjusted by Months of Storage',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+e
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'NoTrucante_Control_Almacenamiento_2.0.pdf'), plot = e, dpi = 500, width = 10, height = 10)
+```
+
+```{r}
+pCutoff   <- 10e-6
+FCcutoff  <- 1
+pCutoff_hline <- 10e-7  # cutoff extra estricto
+
+df <- res_almacenamiento_truncante_no
+
+sig_p  <- df$pvalue < pCutoff
+sig_fc <- abs(df$log2FoldChange) >= FCcutoff
+sig_strict <- df$pvalue < pCutoff_hline
+
+
+keyvals <- rep('grey90', nrow(df))
+
+
+keyvals[sig_p & sig_fc & df$log2FoldChange > 0] <- '#E63946'  # sobreexpresado
+keyvals[sig_p & sig_fc & df$log2FoldChange < 0] <- '#457B9D'
+
+keyvals[is.na(keyvals)] <- 'grey60'
+
+names(keyvals) <- rep('NS', length(keyvals))
+names(keyvals)[keyvals == '#E63946'] <- 'Overexpressed'
+names(keyvals)[keyvals == '#457B9D'] <- 'Underexpressed'
+names(keyvals)[keyvals == 'grey60']  <- 'NS'
+
+# solo para los que superan el hline estricto 
+genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
+genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+
+
+f <- EnhancedVolcano(
+  df,
+  lab = df$gene_name,
+  selectLab = genes_a_etiquetar,   
+  x = 'log2FoldChange',
+  y = 'pvalue',
+  colCustom = keyvals,
+  title = 'DEGs between Truncating and No Truncating',
+  subtitle = 'Adjusted by Months of Storage',
+  pointSize = 3.0,
+  labSize = 5.0,
+  pCutoff = pCutoff,
+  FCcutoff = FCcutoff,
+  hline = pCutoff_hline,
+  hlineCol = 'black',
+  hlineType = 'dotted',
+  hlineWidth = 2,
+  drawConnectors = TRUE,
+  boxedLabels = TRUE,
+  colAlpha = 4/5,
+  labFace = 'italic',
+)
+f
+
+ggsave(file.path(FIG_OUT_DIR, 'VolcanoPlots', 'Truncante_No_Almacenamiento_2.0.pdf'), plot = f,dpi = 500, width = 10, height = 10)
+```
+
+#### Diagrama de Venn 
+
+```{r}
+lista_venn <- list(
+  'Truncating' = significativos_Trucantes_Control$gene_name,
+  'No Truncating' = significativos_No_Control$gene_name
+)
+
+venn <- ggVennDiagram(lista_venn) +
+  scale_fill_gradient(low = 'white', high = 'royalblue') +
+  theme_minimal() +
+  scale_x_continuous(expand = expansion(mult = 0.1)) +
+  coord_cartesian(clip = 'off') +
+  ggtitle('DEGs: Truncating vs No Truncating')
+
+
+ggsave(
+  filename = file.path(FIG_OUT_DIR, 'DiagramaVenn', 'Truncantes_NoTruncantes_2.0.pdf'),
+  plot = venn,
+  width = 8, 
+  height = 7, 
+  dpi = 500
+)
+```

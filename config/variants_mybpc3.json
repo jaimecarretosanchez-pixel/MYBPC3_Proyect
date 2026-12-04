@@ -1,0 +1,139 @@
+{
+  "A107fs": {
+    "coords": [
+      47350599
+    ],
+    "hgvs": "c.309_321dup (p.Pro108fs)",
+    "region": "Exón 3",
+    "design": "3 Controles vs 3 Pacientes",
+    "mechanism_esperado": "Frameshift temprano; degradación por NMD y desestabilización transcriptómica."
+  },
+  "Arg891fs": {
+    "coords": [
+      47335943
+    ],
+    "hgvs": "c.2670_2671insG (p.Arg891fs)",
+    "region": "Exón 26",
+    "design": "3 Controles vs 3 Pacientes",
+    "mechanism_esperado": "Frameshift en dominio C-terminal; alteración de maduración y retención intrónica."
+  },
+  "Asp228Asn": {
+    "coords": [
+      47348514
+    ],
+    "hgvs": "c.682G>A (p.Asp228Asn)",
+    "region": "Exón 6",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Variante missense; leve perturbación en sitio de empalme adyacente."
+  },
+  "E258K": {
+    "coords": [
+      47348424,
+      47349782
+    ],
+    "hgvs": "c.772G>A (p.Glu258Lys)",
+    "region": "Exón 6 (hist. 8)",
+    "design": "2 Controles vs 2 Pacientes",
+    "mechanism_esperado": "Disrupción de potenciador de splicing exónico (ESE); salto del exón 6/8 (~24%)."
+  },
+  "E838X": {
+    "coords": [
+      47337481
+    ],
+    "hgvs": "c.2512G>T (p.Glu838Ter)",
+    "region": "Exón 25",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Codón de parada prematuro en exón 25; desestabilización por NMD."
+  },
+  "G596R": {
+    "coords": [
+      47341995
+    ],
+    "hgvs": "c.1786G>A (p.Gly596Arg)",
+    "region": "Exón 18",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Variante missense; alteración moderada de aceptor 3 críptico."
+  },
+  "IVS20_600": {
+    "coords": [
+      47340403
+    ],
+    "hgvs": "c.1927+600C>T",
+    "region": "Intrón 20 (profundo)",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Activación de sitio críptico con inclusión de PSEUDOEXÓN de 95 pb (15%)."
+  },
+  "IVS23_neg243": {
+    "coords": [
+      47338037
+    ],
+    "hgvs": "c.2309-243C>T",
+    "region": "Intrón 23",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Variante intrónica no canónica; alteración menor de sitios alternativos."
+  },
+  "IVS23_pos1": {
+    "coords": [
+      47338519
+    ],
+    "hgvs": "c.2308+1G>A",
+    "region": "Donante Intrón 23",
+    "design": "3 Controles vs 3 Pacientes",
+    "mechanism_esperado": "Destrucción de donante canónico +1; activación de donantes alternativos 5 (A5SS)."
+  },
+  "IVS25_delAT": {
+    "coords": [
+      47336100
+    ],
+    "hgvs": "c.2603-91_2603-90delAT",
+    "region": "Intrón 25",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Deleción intrónica; alteración de aceptor 3 alternativo (A3SS)."
+  },
+  "IVS7_pos1": {
+    "coords": [
+      47347856
+    ],
+    "hgvs": "c.821+1G>A",
+    "region": "Donante Intrón 7",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Destrucción de donante canónico +1; SALTO COMPLETO del Exón 7 (dPSI = 0.99)."
+  },
+  "Leu460fs": {
+    "coords": [
+      47342909
+    ],
+    "hgvs": "c.1377del (p.Leu460fs)",
+    "region": "Exón 16",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Frameshift exón 16; fuerte cambio en retención de intrones ligada a NMD."
+  },
+  "mut_314A_G": {
+    "coords": [
+      47342734
+    ],
+    "hgvs": "c.*314A>G",
+    "region": "3-UTR / Intrón",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Variante 3-UTR; cambios sutiles en maduración terminal."
+  },
+  "Trp711X": {
+    "coords": [
+      47339339
+    ],
+    "hgvs": "c.2133G>A (p.Trp711Ter)",
+    "region": "Exón 22",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Codón de parada prematuro; salto parcial del exón portador del codón stop (NAS)."
+  },
+  "V771M_Arg891fs": {
+    "coords": [
+      47337792,
+      47335943
+    ],
+    "hgvs": "c.2311G>A + c.2670_2671insG",
+    "region": "Exón 24 + 26",
+    "design": "1 Control vs 1 Paciente",
+    "mechanism_esperado": "Doble variante (missense + frameshift); alteraciones de empalme compuestas."
+  }
+}
