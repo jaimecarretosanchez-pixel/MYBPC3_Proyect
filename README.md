@@ -8,26 +8,63 @@ Reproducible pipeline for differential gene expression, variant-stratified alter
 
 ```mermaid
 flowchart LR
-    FASTQ["Paired-end FASTQ (private)"] --> STAR["src/alignment/run_star.sh"]
-    STAR --> BAM["BAM / BAI (private)"]
-    BAM --> RMATS["src/splicing/run_rmats_by_variant.sh"]
-    RMATS --> SASHIMI["src/splicing/run_sashimi_by_variant.sh"]
-    RMATS --> FILTER["src/splicing/filter_by_locus.py"]
-    SASHIMI --> FILTER
-    FILTER --> SPLICING_OUT["Locus tables & merged Sashimi PDFs"]
+    %% ---------- 1. Splicing ----------
+    subgraph SPL["1 · Variant-level splicing"]
+        direction LR
+        FASTQ[("Paired-end FASTQ")]
+        STAR["run_star.sh<br/><i>src/alignment/</i>"]
+        BAM[("BAM / BAI")]
+        RMATS["run_rmats_by_variant.sh<br/><i>src/splicing/</i>"]
+        SASHIMI["run_sashimi_by_variant.sh<br/><i>src/splicing/</i>"]
+        FILTER["filter_by_locus.py<br/><i>src/splicing/</i>"]
+        SPL_OUT[/"Locus tables + merged Sashimi PDFs"/]
 
-    COUNTS["Count matrices + Metadata (private)"] --> DESEQ1["src/rnaseq/deseq2_hcm_vs_control.Rmd"]
-    COUNTS --> DESEQ2["src/rnaseq/deseq2_truncating_vs_nontrunc.Rmd"]
-    DESEQ1 --> DEGS["results/rnaseq/tables/*.csv & figures"]
-    DESEQ2 --> DEGS
-    DEGS --> ENRICH["notebooks/functional_enrichment.ipynb"]
-    ENRICH --> ENR_OUT["results/rnaseq/enrichment/"]
+        FASTQ --> STAR --> BAM
+        BAM --> RMATS
+        BAM --> SASHIMI
+        RMATS --> SASHIMI
+        RMATS --> FILTER
+        SASHIMI --> FILTER
+        FILTER --> SPL_OUT
+    end
 
-    AG_CFG["config/alphagenome_variants.json + references/MYBPC3.gtf"] --> AG_PRED["notebooks/alphagenome_predictions.ipynb"]
-    AG_CFG --> AG_PLOT["notebooks/alphagenome_plots.ipynb"]
-    AG_PRED --> AG_SCORES["results/alphagenome/splicing_scores.csv"]
-    AG_PLOT --> AG_PDF["results/alphagenome/figures_pdf/*.pdf"]
+    %% ---------- 2. RNA-seq ----------
+    subgraph RNA["2 · Differential expression"]
+        direction LR
+        COUNTS[("Count matrices + metadata")]
+        DESEQ1["deseq2_hcm_vs_control.Rmd<br/><i>src/rnaseq/</i>"]
+        DESEQ2["deseq2_truncating_vs_nontrunc.Rmd<br/><i>src/rnaseq/</i>"]
+        DEGS[/"results/rnaseq/tables/*.csv<br/>+ figures"/]
+        ENRICH["functional_enrichment.ipynb<br/><i>notebooks/</i>"]
+        ENR_OUT[/"results/rnaseq/enrichment/"/]
+
+        COUNTS --> DESEQ1 & DESEQ2
+        DESEQ1 & DESEQ2 --> DEGS --> ENRICH --> ENR_OUT
+    end
+
+    %% ---------- 3. AlphaGenome ----------
+    subgraph AG["3 · AlphaGenome predictions"]
+        direction LR
+        AG_CFG[("config/alphagenome_variants.json<br/>+ references/MYBPC3.gtf")]
+        AG_PRED["alphagenome_predictions.ipynb<br/><i>notebooks/</i>"]
+        AG_PLOT["alphagenome_plots.ipynb<br/><i>notebooks/</i>"]
+        AG_SCORES[/"results/alphagenome/splicing_scores.csv"/]
+        AG_PDF[/"results/alphagenome/figures_pdf/*.pdf"/]
+
+        AG_CFG --> AG_PRED --> AG_SCORES
+        AG_CFG --> AG_PLOT --> AG_PDF
+    end
+
+    classDef priv stroke-dasharray:5 5,stroke:#888,fill:#f4f4f4,color:#333
+    classDef script fill:#e8f1ff,stroke:#4a78c2,color:#1a1a1a
+    classDef out fill:#e8f7e8,stroke:#4a9a4a,color:#1a1a1a
+
+    class FASTQ,BAM,COUNTS priv
+    class STAR,RMATS,SASHIMI,FILTER,DESEQ1,DESEQ2,ENRICH,AG_PRED,AG_PLOT script
+    class SPL_OUT,DEGS,ENR_OUT,AG_SCORES,AG_PDF out
 ```
+
+**Legend:** dashed grey = private data (not in the repo) · blue = script/notebook · green = output.
 
 ---
 
