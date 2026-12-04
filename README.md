@@ -7,17 +7,17 @@ Reproducible pipeline for differential gene expression, variant-stratified alter
 ## Workflow Overview
 
 ```mermaid
-flowchart LR
+flowchart TB
     %% ---------- 1. Splicing ----------
     subgraph SPL["1 · Variant-level splicing"]
-        direction LR
+        direction TB
         FASTQ[("Paired-end FASTQ")]
-        STAR["run_star.sh<br/><i>src/alignment/</i>"]
+        STAR["run_star.sh<br/>(src/alignment/)"]
         BAM[("BAM / BAI")]
-        RMATS["run_rmats_by_variant.sh<br/><i>src/splicing/</i>"]
-        SASHIMI["run_sashimi_by_variant.sh<br/><i>src/splicing/</i>"]
-        FILTER["filter_by_locus.py<br/><i>src/splicing/</i>"]
-        SPL_OUT[/"Locus tables + merged Sashimi PDFs"/]
+        RMATS["run_rmats_by_variant.sh<br/>(src/splicing/)"]
+        SASHIMI["run_sashimi_by_variant.sh<br/>(src/splicing/)"]
+        FILTER["filter_by_locus.py<br/>(src/splicing/)"]
+        SPL_OUT(["Locus tables +<br/>merged Sashimi PDFs"])
 
         FASTQ --> STAR --> BAM
         BAM --> RMATS
@@ -30,13 +30,13 @@ flowchart LR
 
     %% ---------- 2. RNA-seq ----------
     subgraph RNA["2 · Differential expression"]
-        direction LR
-        COUNTS[("Count matrices + metadata")]
-        DESEQ1["deseq2_hcm_vs_control.Rmd<br/><i>src/rnaseq/</i>"]
-        DESEQ2["deseq2_truncating_vs_nontrunc.Rmd<br/><i>src/rnaseq/</i>"]
-        DEGS[/"results/rnaseq/tables/*.csv<br/>+ figures"/]
-        ENRICH["functional_enrichment.ipynb<br/><i>notebooks/</i>"]
-        ENR_OUT[/"results/rnaseq/enrichment/"/]
+        direction TB
+        COUNTS[("Count matrices<br/>+ metadata")]
+        DESEQ1["deseq2_hcm_vs_control.Rmd<br/>(src/rnaseq/)"]
+        DESEQ2["deseq2_truncating_<br/>vs_nontrunc.Rmd<br/>(src/rnaseq/)"]
+        DEGS(["results/rnaseq/tables/*.csv<br/>+ figures"])
+        ENRICH["functional_enrichment.ipynb<br/>(notebooks/)"]
+        ENR_OUT(["results/rnaseq/<br/>enrichment/"])
 
         COUNTS --> DESEQ1 & DESEQ2
         DESEQ1 & DESEQ2 --> DEGS --> ENRICH --> ENR_OUT
@@ -44,27 +44,33 @@ flowchart LR
 
     %% ---------- 3. AlphaGenome ----------
     subgraph AG["3 · AlphaGenome predictions"]
-        direction LR
-        AG_CFG[("config/alphagenome_variants.json<br/>+ references/MYBPC3.gtf")]
-        AG_PRED["alphagenome_predictions.ipynb<br/><i>notebooks/</i>"]
-        AG_PLOT["alphagenome_plots.ipynb<br/><i>notebooks/</i>"]
-        AG_SCORES[/"results/alphagenome/splicing_scores.csv"/]
-        AG_PDF[/"results/alphagenome/figures_pdf/*.pdf"/]
+        direction TB
+        AG_CFG[("alphagenome_variants.json<br/>+ MYBPC3.gtf")]
+        AG_PRED["alphagenome_<br/>predictions.ipynb<br/>(notebooks/)"]
+        AG_PLOT["alphagenome_<br/>plots.ipynb<br/>(notebooks/)"]
+        AG_SCORES(["results/alphagenome/<br/>splicing_scores.csv"])
+        AG_PDF(["results/alphagenome/<br/>figures_pdf/*.pdf"])
 
         AG_CFG --> AG_PRED --> AG_SCORES
         AG_CFG --> AG_PLOT --> AG_PDF
     end
 
-    classDef priv stroke-dasharray:5 5,stroke:#888,fill:#f4f4f4,color:#333
+    style SPL fill:transparent,stroke:#888,stroke-width:1px
+    style RNA fill:transparent,stroke:#888,stroke-width:1px
+    style AG fill:transparent,stroke:#888,stroke-width:1px
+
+    classDef priv stroke-dasharray:5 5,stroke:#888,fill:#f4f4f4,color:#222
+    classDef ref fill:#fff6e5,stroke:#b07d2b,color:#222
     classDef script fill:#e8f1ff,stroke:#4a78c2,color:#1a1a1a
     classDef out fill:#e8f7e8,stroke:#4a9a4a,color:#1a1a1a
 
     class FASTQ,BAM,COUNTS priv
+    class AG_CFG ref
     class STAR,RMATS,SASHIMI,FILTER,DESEQ1,DESEQ2,ENRICH,AG_PRED,AG_PLOT script
     class SPL_OUT,DEGS,ENR_OUT,AG_SCORES,AG_PDF out
 ```
 
-**Legend:** dashed grey = private data (not in the repo) · blue = script/notebook · green = output.
+**Legend:** dashed grey = private data (not in the repo) · amber = public config/reference · blue = script/notebook · green = output.
 
 ---
 
