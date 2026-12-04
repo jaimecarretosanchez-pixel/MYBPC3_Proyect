@@ -1,1 +1,1 @@
-data/alignment/samples/Enfermos/HCM_01.bam,data/alignment/samples/Enfermos/HCM_02.bam
+data/alignment/samples/patients/HCM_01.bam,data/alignment/samples/patients/HCM_02.bam

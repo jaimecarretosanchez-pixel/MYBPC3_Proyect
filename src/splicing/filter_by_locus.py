@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Filtra los resultados de rMATS al locus exacto de cada variante en MYBPC3."""
+"""Filter rMATS splicing results to the genomic locus of each MYBPC3 variant."""
 
 import argparse
 import glob
@@ -16,66 +16,66 @@ EVENT_TYPES = ("SE", "A5SS", "A3SS", "MXE", "RI")
 
 
 def parse_args() -> argparse.Namespace:
-    """Analiza los argumentos de línea de comandos."""
+    """Parse command-line arguments."""
     default_root = Path(
         os.environ.get("PROJECT_ROOT", Path(__file__).resolve().parents[2])
     ).resolve()
     parser = argparse.ArgumentParser(
-        description="Filtra eventos significativos de rMATS al locus de cada variante en MYBPC3."
+        description="Filter significant rMATS events to the genomic locus of each MYBPC3 variant."
     )
     parser.add_argument(
         "--project-root",
         type=Path,
         default=default_root,
-        help="Raíz del proyecto (por defecto: variable PROJECT_ROOT o raíz del repo).",
+        help="Project root directory (default: PROJECT_ROOT env var or repository root).",
     )
     parser.add_argument(
         "--window-bp",
         type=int,
         default=1500,
-        help="Ventana +/- en pb alrededor de la variante (por defecto: 1500).",
+        help="Flanking window in bp around each variant coordinate (default: 1500).",
     )
     parser.add_argument(
         "--fdr",
         type=float,
         default=0.05,
-        help="Umbral máximo de FDR (por defecto: 0.05).",
+        help="Maximum FDR significance threshold (default: 0.05).",
     )
     parser.add_argument(
         "--variants-config",
         type=Path,
         default=None,
-        help="Ruta al JSON público de variantes (por defecto: config/variants_mybpc3.json).",
+        help="Path to public variant metadata JSON (default: config/variants_mybpc3.json).",
     )
     parser.add_argument(
         "--samples-config",
         type=Path,
         default=None,
-        help="Ruta al JSON privado de muestras por variante (por defecto: config/private/variant_samples.json).",
+        help="Path to private sample-mapping JSON (default: config/private/variant_samples.json).",
     )
     parser.add_argument(
         "--rmats-dir",
         type=Path,
         default=None,
-        help="Directorio de entrada con salidas de rMATS por variante.",
+        help="Input directory with per-variant rMATS results.",
     )
     parser.add_argument(
         "--sashimi-dir",
         type=Path,
         default=None,
-        help="Directorio de entrada con Sashimi Plots por variante.",
+        help="Input directory with per-variant Sashimi plots.",
     )
     parser.add_argument(
         "--out-dir",
         type=Path,
         default=None,
-        help="Directorio de salida para eventos filtrados y resúmenes.",
+        help="Output directory for locus-filtered tables, reports, and plots.",
     )
     return parser.parse_args()
 
 
 def load_variant_definitions(config_path: Path, private_samples_path: Path) -> dict:
-    """Carga metadatos de variantes públicos y fusiona IDs locales si existen."""
+    """Load public variant metadata and merge private sample IDs when available."""
     with config_path.open("r", encoding="utf-8") as fh:
         var_defs = json.load(fh)
 
@@ -91,7 +91,7 @@ def load_variant_definitions(config_path: Path, private_samples_path: Path) -> d
 
 
 def extract_event_coords(row: pd.Series) -> list[int]:
-    """Extrae las coordenadas genómicas numéricas de una fila de rMATS."""
+    """Extract numeric genomic coordinates from an rMATS result row."""
     coords = []
     for col in row.index:
         if any(k in col for k in ("ES", "EE", "Start", "End")):
@@ -108,7 +108,7 @@ def match_sashimi_pdfs(
     sashimi_evt_dir: Path,
     var_plots_dir: Path,
 ) -> None:
-    """Copia los PDFs de Sashimi correspondientes a los eventos locales detectados."""
+    """Copy Sashimi plot PDFs matching the detected local splicing events."""
     if not sashimi_evt_dir.is_dir():
         return
 
@@ -153,23 +153,23 @@ def match_sashimi_pdfs(
 
 
 def format_coord_desc(row: pd.Series, evt_type: str) -> str:
-    """Formatea una descripción legible de las coordenadas del evento."""
+    """Format a human-readable coordinate summary for a splicing event."""
     if evt_type == "SE":
         return (
-            f"Exón {row['exonStart_0base']}-{row['exonEnd']} "
-            f"(Flanqueantes: {row['upstreamEE']} / {row['downstreamES']})"
+            f"Exon {row['exonStart_0base']}-{row['exonEnd']} "
+            f"(Flanking: {row['upstreamEE']} / {row['downstreamES']})"
         )
     if evt_type in ("A5SS", "A3SS"):
         return (
-            f"Largo: {row['longExonStart_0base']}-{row['longExonEnd']} "
-            f"| Corto: {row['shortES']}-{row['shortEE']}"
+            f"Long: {row['longExonStart_0base']}-{row['longExonEnd']} "
+            f"| Short: {row['shortES']}-{row['shortEE']}"
         )
     if evt_type == "RI":
-        return f"Intrón Retenido: {row['riExonStart_0base']}-{row['riExonEnd']}"
+        return f"Retained Intron: {row['riExonStart_0base']}-{row['riExonEnd']}"
     if evt_type == "MXE":
         return (
-            f"Exón 1: {row['1stExonStart_0base']}-{row['1stExonEnd']} "
-            f"vs Exón 2: {row['2ndExonStart_0base']}-{row['2ndExonEnd']}"
+            f"Exon 1: {row['1stExonStart_0base']}-{row['1stExonEnd']} "
+            f"vs Exon 2: {row['2ndExonStart_0base']}-{row['2ndExonEnd']}"
         )
     return "chr11"
 
@@ -182,43 +182,43 @@ def write_locus_report(
     window_bp: int,
     fdr_cutoff: float,
 ) -> None:
-    """Escribe el informe de texto resumen para una variante."""
-    informe_txt_path = var_out_dir / "informe_locus.txt"
-    with informe_txt_path.open("w", encoding="utf-8") as f_inf:
-        f_inf.write("================================================================================\n")
-        f_inf.write(f" INFORME LOCAL DE SPLICING: VARIANTE {var_name}\n")
-        f_inf.write("================================================================================\n")
-        f_inf.write("Gen:                    MYBPC3 (chr11)\n")
-        f_inf.write(f"Variante HGVS:          {info['hgvs']}\n")
-        f_inf.write(f"Región Génica:          {info['region']}\n")
-        f_inf.write(f"Coordenada(s) GRCh38:   {', '.join(str(c) for c in info['coords'])}\n")
-        f_inf.write(f"Ventana analizada:      +/- {window_bp} bp de la mutación\n")
-        f_inf.write(f"Diseño del Análisis:    {info['design']}\n")
-        f_inf.write(f"Pacientes Portadores:   {info['samples']}\n")
-        f_inf.write(f"Mecanismo Biológico:    {info['mechanism_esperado']}\n")
-        f_inf.write("--------------------------------------------------------------------------------\n\n")
+    """Write a plain-text locus splicing report for a single variant."""
+    report_path = var_out_dir / "locus_report.txt"
+    with report_path.open("w", encoding="utf-8") as fh:
+        fh.write("================================================================================\n")
+        fh.write(f" LOCAL SPLICING REPORT: VARIANT {var_name}\n")
+        fh.write("================================================================================\n")
+        fh.write("Gene:                   MYBPC3 (chr11)\n")
+        fh.write(f"HGVS Variant:           {info['hgvs']}\n")
+        fh.write(f"Genomic Region:         {info['region']}\n")
+        fh.write(f"GRCh38 Coordinate(s):   {', '.join(str(c) for c in info['coords'])}\n")
+        fh.write(f"Analysis Window:        +/- {window_bp} bp around variant\n")
+        fh.write(f"Study Design:           {info['design']}\n")
+        fh.write(f"Carrier Samples:        {info['samples']}\n")
+        fh.write(f"Expected Mechanism:     {info['expected_mechanism']}\n")
+        fh.write("--------------------------------------------------------------------------------\n\n")
 
         if variant_local_events:
-            f_inf.write(f"EVENTOS LOCALES SIGNIFICATIVOS ENCONTRADOS (FDR <= {fdr_cutoff}):\n\n")
+            fh.write(f"SIGNIFICANT LOCAL EVENTS DETECTED (FDR <= {fdr_cutoff}):\n\n")
             for evt in sorted(variant_local_events, key=lambda x: (x["FDR"], -x["abs_dPSI"])):
-                f_inf.write(f" * [{evt['Tipo_Evento']}] (ID rMATS: {evt['ID_Evento_rMATS']})\n")
-                f_inf.write(f"   - Coordenadas:      {evt['Coordenadas_Detalle']}\n")
-                f_inf.write(f"   - Inclusión Ctrl:   {evt['IncLevel_Controles']} ({float(evt['IncLevel_Controles']) * 100:.1f}%)\n")
-                f_inf.write(f"   - Inclusión Pac:    {evt['IncLevel_Pacientes']} ({float(evt['IncLevel_Pacientes']) * 100:.1f}%)\n")
-                f_inf.write(f"   - Diferencia (dPSI):{evt['dPSI_IncLevelDifference']:+.3f} ({float(evt['dPSI_IncLevelDifference']) * 100:+.1f}%)\n")
-                f_inf.write(f"   - FDR:              {evt['FDR']:.2e}\n\n")
+                fh.write(f" * [{evt['Event_Type']}] (rMATS ID: {evt['rMATS_Event_ID']})\n")
+                fh.write(f"   - Coordinates:      {evt['Coordinates_Detail']}\n")
+                fh.write(f"   - Control Inclusion:{evt['Control_IncLevel']} ({float(evt['Control_IncLevel']) * 100:.1f}%)\n")
+                fh.write(f"   - Patient Inclusion:{evt['Patient_IncLevel']} ({float(evt['Patient_IncLevel']) * 100:.1f}%)\n")
+                fh.write(f"   - Delta PSI (dPSI): {evt['dPSI_IncLevelDifference']:+.3f} ({float(evt['dPSI_IncLevelDifference']) * 100:+.1f}%)\n")
+                fh.write(f"   - FDR:              {evt['FDR']:.2e}\n\n")
         else:
-            f_inf.write(f"No se detectaron eventos locales estadísticamente significativos con FDR <= {fdr_cutoff}.\n")
-            f_inf.write("(El procesamiento basal del locus se mantiene o el efecto es predominantemente de degradación transcriptómica global).\n")
+            fh.write(f"No statistically significant local events detected at FDR <= {fdr_cutoff}.\n")
+            fh.write("(Basal locus splicing appears preserved, or the primary effect is global transcript destabilization.)\n")
 
 
 def main() -> None:
-    """Punto de entrada principal del filtrado por locus."""
+    """Entry point for locus-level rMATS event filtering."""
     args = parse_args()
     project_root = args.project_root.resolve()
-    rmats_dir = args.rmats_dir or (project_root / "results" / "splicing" / "rMATS_Por_Variante")
-    sashimi_dir = args.sashimi_dir or (project_root / "results" / "splicing" / "Sashimi_Plots_Por_Variante")
-    out_dir = args.out_dir or (project_root / "results" / "splicing" / "Filtrados_Por_Locus")
+    rmats_dir = args.rmats_dir or (project_root / "results" / "splicing" / "rmats_by_variant")
+    sashimi_dir = args.sashimi_dir or (project_root / "results" / "splicing" / "sashimi_by_variant")
+    out_dir = args.out_dir or (project_root / "results" / "splicing" / "filtered_by_locus")
     variants_cfg = args.variants_config or (project_root / "config" / "variants_mybpc3.json")
     samples_cfg = args.samples_config or (project_root / "config" / "private" / "variant_samples.json")
 
@@ -234,7 +234,7 @@ def main() -> None:
             continue
 
         var_out_dir = out_dir / var_name
-        var_plots_dir = var_out_dir / "Sashimi_Plots_Locales"
+        var_plots_dir = var_out_dir / "local_sashimi_plots"
         var_plots_dir.mkdir(parents=True, exist_ok=True)
 
         var_coords = info["coords"]
@@ -263,7 +263,7 @@ def main() -> None:
                 out_table = var_out_dir / f"{evt_type}_local.txt"
                 local_evt_df.to_csv(out_table, sep="\t", index=False)
 
-                sashimi_evt_dir = sashimi_dir / var_name / f"Sashimi_Plots_{evt_type}" / "Sashimi_plot"
+                sashimi_evt_dir = sashimi_dir / var_name / f"sashimi_plots_{evt_type}" / "Sashimi_plot"
                 match_sashimi_pdfs(local_evt_df, evt_type, sashimi_evt_dir, var_plots_dir)
 
                 for _, r in local_evt_df.iterrows():
@@ -273,18 +273,18 @@ def main() -> None:
                     inc2_mean = np.mean(inc2_vals) if inc2_vals else np.nan
 
                     rec = {
-                        "Variante": var_name,
+                        "Variant": var_name,
                         "HGVS": info["hgvs"],
-                        "Region_Genica": info["region"],
-                        "Diseno": info["design"],
-                        "Muestras_Pacientes": info["samples"],
-                        "Tipo_Evento": evt_type,
-                        "ID_Evento_rMATS": r["ID"],
-                        "Coordenadas_Detalle": format_coord_desc(r, evt_type),
+                        "Genomic_Region": info["region"],
+                        "Design": info["design"],
+                        "Patient_Samples": info["samples"],
+                        "Event_Type": evt_type,
+                        "rMATS_Event_ID": r["ID"],
+                        "Coordinates_Detail": format_coord_desc(r, evt_type),
                         "FDR": r["FDR"],
                         "PValue": r["PValue"],
-                        "IncLevel_Controles": f"{inc1_mean:.3f}",
-                        "IncLevel_Pacientes": f"{inc2_mean:.3f}",
+                        "Control_IncLevel": f"{inc1_mean:.3f}",
+                        "Patient_IncLevel": f"{inc2_mean:.3f}",
                         "dPSI_IncLevelDifference": r["IncLevelDifference"],
                         "abs_dPSI": abs(r["IncLevelDifference"]),
                     }
@@ -295,26 +295,26 @@ def main() -> None:
 
         local_pdfs = sorted(glob.glob(str(var_plots_dir / "*.pdf")))
         if local_pdfs and shutil.which("pdfunite"):
-            unif_pdf = var_out_dir / f"Sashimi_Plots_{var_name}_Locus_Unificado.pdf"
-            subprocess.run(["pdfunite", *local_pdfs, str(unif_pdf)], check=False, stderr=subprocess.DEVNULL)
+            merged_pdf = var_out_dir / f"sashimi_plots_{var_name}_locus_merged.pdf"
+            subprocess.run(["pdfunite", *local_pdfs, str(merged_pdf)], check=False, stderr=subprocess.DEVNULL)
 
         if variant_local_events:
             top_evt = sorted(variant_local_events, key=lambda x: (-x["abs_dPSI"], x["FDR"]))[0]
             top_summary_records.append(top_evt)
         else:
             top_summary_records.append({
-                "Variante": var_name,
+                "Variant": var_name,
                 "HGVS": info["hgvs"],
-                "Region_Genica": info["region"],
-                "Diseno": info["design"],
-                "Muestras_Pacientes": info["samples"],
-                "Tipo_Evento": "N/A",
-                "ID_Evento_rMATS": "-",
-                "Coordenadas_Detalle": f"Sin eventos locales FDR < {args.fdr}",
+                "Genomic_Region": info["region"],
+                "Design": info["design"],
+                "Patient_Samples": info["samples"],
+                "Event_Type": "N/A",
+                "rMATS_Event_ID": "-",
+                "Coordinates_Detail": f"No local events at FDR <= {args.fdr}",
                 "FDR": "-",
                 "PValue": "-",
-                "IncLevel_Controles": "-",
-                "IncLevel_Pacientes": "-",
+                "Control_IncLevel": "-",
+                "Patient_IncLevel": "-",
                 "dPSI_IncLevelDifference": 0.0,
                 "abs_dPSI": 0.0,
             })
@@ -322,20 +322,20 @@ def main() -> None:
     df_top = pd.DataFrame(top_summary_records).drop(columns=["abs_dPSI"], errors="ignore")
     df_all = pd.DataFrame(all_local_records).drop(columns=["abs_dPSI"], errors="ignore")
 
-    master_tsv_path = out_dir / "RESUMEN_GLOBAL_SPLICING_POR_LOCUS.tsv"
+    master_tsv_path = out_dir / "global_splicing_locus_summary.tsv"
     df_top.to_csv(master_tsv_path, sep="\t", index=False)
 
-    all_tsv_path = out_dir / "TODOS_LOS_EVENTOS_LOCALES.tsv"
+    all_tsv_path = out_dir / "all_local_splicing_events.tsv"
     df_all.to_csv(all_tsv_path, sep="\t", index=False)
 
-    master_xlsx_path = out_dir / "RESUMEN_GLOBAL_SPLICING_POR_LOCUS.xlsx"
+    master_xlsx_path = out_dir / "global_splicing_locus_summary.xlsx"
     with pd.ExcelWriter(master_xlsx_path, engine="openpyxl") as writer:
-        df_top.to_excel(writer, sheet_name="Resumen_Variantes", index=False)
-        df_all.to_excel(writer, sheet_name="Todos_Eventos_Locales", index=False)
+        df_top.to_excel(writer, sheet_name="Variant_Summary", index=False)
+        df_all.to_excel(writer, sheet_name="All_Local_Events", index=False)
 
-    print("Proceso completado exitosamente.")
-    print(f"Salida organizada en: {out_dir}")
-    print(f"Master Excel: {master_xlsx_path}")
+    print("Filtering completed successfully.")
+    print(f"Output directory: {out_dir}")
+    print(f"Summary Excel: {master_xlsx_path}")
 
 
 if __name__ == "__main__":

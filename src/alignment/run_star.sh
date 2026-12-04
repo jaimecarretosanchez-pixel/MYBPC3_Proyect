@@ -1,15 +1,15 @@
 #!/bin/bash
 # ==============================================================================
-# Alineamiento paired-end de lecturas RNA-seq con STAR e indexado con samtools
+# Paired-end RNA-seq read alignment with STAR and BAM indexing with samtools
 #
-# Variables requeridas (vía entorno o .env en la raíz del proyecto):
-#   STAR_GENOME_DIR   Directorio del índice genómico de STAR (GRCh38)
-#   RAW_FASTQ_DIR     Directorio con pares *_1.fq.gz y *_2.fq.gz
+# Required environment variables (via shell or .env at project root):
+#   STAR_GENOME_DIR   Path to the STAR genome index (GRCh38)
+#   RAW_FASTQ_DIR     Directory containing *_1.fq.gz and *_2.fq.gz read pairs
 #
-# Variables opcionales:
-#   OUT_DIR           Salida de BAMs (por defecto: data/alignment/samples/Enfermos)
-#   STAR_TMP_BASE     Directorio temporal para STAR (por defecto: /tmp)
-#   THREADS           Hilos de ejecución (por defecto: 10)
+# Optional variables:
+#   OUT_DIR           Output directory for BAMs (default: data/alignment/samples/patients)
+#   STAR_TMP_BASE     Temporary directory base for STAR (default: /tmp)
+#   THREADS           Number of threads (default: 10)
 # ==============================================================================
 
 set -euo pipefail
@@ -37,36 +37,36 @@ fi
 
 STAR_GENOME_DIR="${STAR_GENOME_DIR:-}"
 RAW_FASTQ_DIR="${RAW_FASTQ_DIR:-}"
-OUT_DIR="${OUT_DIR:-${PROJECT_ROOT}/data/alignment/samples/Enfermos}"
+OUT_DIR="${OUT_DIR:-${PROJECT_ROOT}/data/alignment/samples/patients}"
 TMP_BASE="${STAR_TMP_BASE:-/tmp}"
 THREADS="${THREADS:-10}"
 
 if [[ -z "${STAR_GENOME_DIR}" || ! -d "${STAR_GENOME_DIR}" ]]; then
-    echo "Error: STAR_GENOME_DIR no definido o no existe (${STAR_GENOME_DIR:-vacío})." >&2
+    echo "Error: STAR_GENOME_DIR is not set or does not exist (${STAR_GENOME_DIR:-empty})." >&2
     exit 1
 fi
 
 if [[ -z "${RAW_FASTQ_DIR}" || ! -d "${RAW_FASTQ_DIR}" ]]; then
-    echo "Error: RAW_FASTQ_DIR no definido o no existe (${RAW_FASTQ_DIR:-vacío})." >&2
+    echo "Error: RAW_FASTQ_DIR is not set or does not exist (${RAW_FASTQ_DIR:-empty})." >&2
     exit 1
 fi
 
-mkdir -p "${OUT_DIR}/BAM_Alineados"
+mkdir -p "${OUT_DIR}/aligned_bams"
 
 shopt -s nullglob
 for r1 in "${RAW_FASTQ_DIR}"/*_1.fq.gz; do
     filename=$(basename "$r1")
     sample="${filename%_1.fq.gz}"
     r2="${RAW_FASTQ_DIR}/${sample}_2.fq.gz"
-    final_bam="${OUT_DIR}/BAM_Alineados/${sample}_Aligned.sortedByCoord.out.bam"
+    final_bam="${OUT_DIR}/aligned_bams/${sample}_Aligned.sortedByCoord.out.bam"
     final_bai="${final_bam}.bai"
 
     if [ -f "$final_bam" ] && [ -f "$final_bai" ]; then
-        echo "Muestra $sample ya completada. Saltando..."
+        echo "Sample $sample already completed. Skipping..."
         continue
     fi
 
-    echo "Procesando muestra: $sample"
+    echo "Processing sample: $sample"
 
     tmp_dir="${TMP_BASE}/STAR_tmp_${sample}"
     rm -rf "$tmp_dir" "$final_bam"
@@ -80,9 +80,9 @@ for r1 in "${RAW_FASTQ_DIR}"/*_1.fq.gz; do
       --twopassMode Basic \
       --outTmpDir "$tmp_dir" \
       --outSAMtype BAM SortedByCoordinate \
-      --outFileNamePrefix "${OUT_DIR}/BAM_Alineados/${sample}_"
+      --outFileNamePrefix "${OUT_DIR}/aligned_bams/${sample}_"
 
-    echo "Indexando BAM para $sample..."
+    echo "Indexing BAM for $sample..."
     samtools index -@ "$THREADS" "$final_bam"
 
     rm -rf "$tmp_dir"

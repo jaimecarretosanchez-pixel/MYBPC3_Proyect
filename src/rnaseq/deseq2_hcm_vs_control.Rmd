@@ -8,7 +8,7 @@ date: "2026-10-02"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-## 1. Librerías y configuración de rutas
+## 1. Libraries and Path Configuration
 
 ```{r libraries, message=FALSE, warning=FALSE}
 library(DESeq2)
@@ -47,8 +47,8 @@ for (f in c(COUNTS_FILE, GENES_FILE, METADATA_FILE)) {
   if (!file.exists(f)) {
     stop(
       paste0(
-        "No se encontró el archivo requerido: ", f,
-        "\nConsulta config/samples_metadata.example.tsv y .env.example."
+        "Required input file not found: ", f,
+        "\nSee config/samples_metadata.example.tsv and .env.example."
       ),
       call. = FALSE
     )
@@ -56,7 +56,7 @@ for (f in c(COUNTS_FILE, GENES_FILE, METADATA_FILE)) {
 }
 ```
 
-## 2. Funciones auxiliares
+## 2. Helper Functions
 
 ```{r helpers}
 format_deseq_results <- function(res_obj, genes_df) {
@@ -92,13 +92,13 @@ make_volcano_plot <- function(df, title, subtitle, p_cutoff = 10e-6, fc_cutoff =
   names(keyvals)[keyvals == "#457B9D"] <- "Underexpressed"
   names(keyvals)[keyvals == "grey60"] <- "NS"
 
-  genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
-  genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+  label_genes <- df$gene_name[sig_strict & sig_p & sig_fc]
+  label_genes <- label_genes[!is.na(label_genes)]
 
   p <- EnhancedVolcano(
     df,
     lab = df$gene_name,
-    selectLab = genes_a_etiquetar,
+    selectLab = label_genes,
     x = "log2FoldChange",
     y = "pvalue",
     colCustom = keyvals,
@@ -123,7 +123,7 @@ make_volcano_plot <- function(df, title, subtitle, p_cutoff = 10e-6, fc_cutoff =
 }
 ```
 
-## 3. Carga de cuentas, anotación génica y metadatos
+## 3. Load Count Matrix, Gene Annotation, and Metadata
 
 ```{r load-data}
 counts <- read.csv(COUNTS_FILE) %>%
@@ -135,53 +135,53 @@ genes <- read.csv(GENES_FILE) %>%
 
 metadata <- read.csv(METADATA_FILE, sep = "\t") %>%
   mutate(
-    Condicion = factor(grupo_0ctrl_1pac, levels = c(0, 1), labels = c("Control", "HCM")),
-    Origin = factor(
-      Origen_muestra_tejido_txt,
-      levels = c("3. Exitus", "1. Miectomia", "2. Trasplante"),
+    condition = factor(disease_status, levels = c(0, 1), labels = c("Control", "HCM")),
+    origin = factor(
+      tissue_origin,
+      levels = c("Exitus", "Myectomy", "Transplant"),
       labels = c("Exitus", "Myectomy", "Transplant")
     )
   )
 
-metadata$Storage_Category <- cut(
-  metadata$almacenamiento_meses,
+metadata$storage_category <- cut(
+  metadata$storage_months,
   breaks = c(-Inf, 6, 36, Inf),
   labels = c("Short (<6m)", "Medium (6-36m)", "Long (>36m)"),
   include.lowest = TRUE
 )
 
-# Intersección y alineación estricta entre cuentas y metadatos
-muestras <- intersect(colnames(counts), metadata$ID_CSS_NOVOGENE)
-df <- counts[, muestras]
+# Strict intersection and sample order alignment between counts and metadata
+samples <- intersect(colnames(counts), metadata$sample_id)
+df_counts <- counts[, samples]
 metadata <- metadata %>%
-  filter(ID_CSS_NOVOGENE %in% muestras) %>%
-  arrange(match(ID_CSS_NOVOGENE, colnames(df))) %>%
-  column_to_rownames(var = "ID_CSS_NOVOGENE")
+  filter(sample_id %in% samples) %>%
+  arrange(match(sample_id, colnames(df_counts))) %>%
+  column_to_rownames(var = "sample_id")
 ```
 
-## 4. Construcción del objeto DESeq2, control de profundidad y PCA
+## 4. DESeq2 Object, Library Size QC, and PCA
 
 ```{r dds-and-pca}
-metadata$Condicion <- droplevels(factor(metadata$Condicion))
-metadata$Condicion <- relevel(metadata$Condicion, ref = "Control")
+metadata$condition <- droplevels(factor(metadata$condition))
+metadata$condition <- relevel(metadata$condition, ref = "Control")
 metadata <- metadata %>%
-  mutate(almacenamiento_escalado = as.numeric(scale(almacenamiento_meses)))
+  mutate(storage_scaled = as.numeric(scale(storage_months)))
 
 dds <- DESeqDataSetFromMatrix(
-  countData = df,
+  countData = df_counts,
   colData = metadata,
-  design = ~ Condicion
+  design = ~ condition
 )
 
-guardar <- rowSums(counts(dds) >= 10) >= 3
-dds <- dds[guardar, ]
+keep <- rowSums(counts(dds) >= 10) >= 3
+dds <- dds[keep, ]
 
-secuec <- data.frame(
+sample_counts <- data.frame(
   sample_id = colnames(dds),
   total_counts = colSums(counts(dds))
 )
-media <- summary(secuec$total_counts)
-write.csv(secuec, file = file.path(TABLES_DIR, "sample_total_counts.csv"), row.names = FALSE)
+summary_counts <- summary(sample_counts$total_counts)
+write.csv(sample_counts, file = file.path(TABLES_DIR, "sample_total_counts.csv"), row.names = FALSE)
 
 pca <- vst(dds, blind = FALSE)
 outliers <- c(rownames(metadata))
@@ -193,7 +193,7 @@ plot_pca_panel <- function(pca_obj, intgroup, title_text, legend_title = NULL) {
   if (!is.null(legend_title)) {
     p <- p + labs(color = legend_title)
   }
-  pca_df <- subset(plotPCA(pca_obj, intgroup = "Condicion", returnData = TRUE), name %in% outliers)
+  pca_df <- subset(plotPCA(pca_obj, intgroup = "condition", returnData = TRUE), name %in% outliers)
   p +
     geom_point(data = pca_df, color = "black", size = 5.5, shape = 1, stroke = 1.5) +
     geom_label_repel(
@@ -209,95 +209,95 @@ plot_pca_panel <- function(pca_obj, intgroup, title_text, legend_title = NULL) {
     )
 }
 
-Origen <- plot_pca_panel(pca, "Origin", "PCA by Tissue Origin")
-Almacenamiento <- plot_pca_panel(pca, "Storage_Category", "PCA by Storage Time")
-Pacientes <- plot_pca_panel(pca, "Condicion", "PCA by Condition (Highlighted Outliers)", legend_title = "Condition")
+p_pca_origin <- plot_pca_panel(pca, "origin", "PCA by Tissue Origin")
+p_pca_storage <- plot_pca_panel(pca, "storage_category", "PCA by Storage Time")
+p_pca_condition <- plot_pca_panel(pca, "condition", "PCA by Condition (Highlighted Outliers)", legend_title = "Condition")
 
-ggsave(file.path(FIG_DIR, "pca", "PCA_OrigenMuestra_2.0.pdf"), Origen, width = 15, height = 10, dpi = 300)
-ggsave(file.path(FIG_DIR, "pca", "PCA_Almacenamiento_2.0.pdf"), Almacenamiento, width = 15, height = 10, dpi = 300)
-ggsave(file.path(FIG_DIR, "pca", "PCA_Condicion_2.0.pdf"), Pacientes, width = 15, height = 10, dpi = 300)
+ggsave(file.path(FIG_DIR, "pca", "pca_tissue_origin.pdf"), p_pca_origin, width = 15, height = 10, dpi = 300)
+ggsave(file.path(FIG_DIR, "pca", "pca_storage_time.pdf"), p_pca_storage, width = 15, height = 10, dpi = 300)
+ggsave(file.path(FIG_DIR, "pca", "pca_condition.pdf"), p_pca_condition, width = 15, height = 10, dpi = 300)
 ```
 
-## 5. Modelos DESeq2 (sin ajustar y ajustados por covariables)
+## 5. DESeq2 Models (Unadjusted and Covariate-Adjusted)
 
-### Modelo sin ajustar
+### Unadjusted Model
 
 ```{r model-unadjusted}
-dds_sinajustar <- DESeq(dds)
-res_raw <- results(dds_sinajustar, name = "Condicion_HCM_vs_Control", alpha = 0.05)
+dds_unadjusted <- DESeq(dds)
+res_unadj_raw <- results(dds_unadjusted, contrast = c("condition", "HCM", "Control"), alpha = 0.05)
 
-fmt_unadj <- format_deseq_results(res_raw, genes)
-res_sin_ajustar <- fmt_unadj$full
-significativos_sin_ajustar <- fmt_unadj$significant
+fmt_unadj <- format_deseq_results(res_unadj_raw, genes)
+res_unadjusted <- fmt_unadj$full
+sig_unadjusted <- fmt_unadj$significant
 
 write.csv(
-  significativos_sin_ajustar,
+  sig_unadjusted,
   file.path(TABLES_DIR, "hcm_vs_control_unadjusted.csv"),
   row.names = FALSE
 )
 ```
 
-### Ajustando Meses_Almacenamiento
+### Adjusted by Storage Months
 
 ```{r model-storage}
-dds_almacenamiento <- DESeqDataSetFromMatrix(
-  countData = df,
+dds_storage <- DESeqDataSetFromMatrix(
+  countData = df_counts,
   colData = metadata,
-  design = ~ almacenamiento_escalado + Condicion
+  design = ~ storage_scaled + condition
 )
-dds_almacenamiento <- DESeq(dds_almacenamiento[guardar, ])
+dds_storage <- DESeq(dds_storage[keep, ])
 
-res_almacenamiento_raw <- results(dds_almacenamiento, name = "Condicion_HCM_vs_Control", alpha = 0.05)
-fmt_storage <- format_deseq_results(res_almacenamiento_raw, genes)
-res_almacenamiento <- fmt_storage$full
-significativos_almacenamiento <- fmt_storage$significant
+res_storage_raw <- results(dds_storage, contrast = c("condition", "HCM", "Control"), alpha = 0.05)
+fmt_storage <- format_deseq_results(res_storage_raw, genes)
+res_storage <- fmt_storage$full
+sig_storage <- fmt_storage$significant
 
 write.csv(
-  significativos_almacenamiento,
+  sig_storage,
   file.path(TABLES_DIR, "hcm_vs_control_adj_storage.csv"),
   row.names = FALSE
 )
 ```
 
-### Ajustando Origen
+### Adjusted by Tissue Origin
 
 ```{r model-origin}
-dds_origen <- DESeqDataSetFromMatrix(
-  countData = df,
+dds_origin <- DESeqDataSetFromMatrix(
+  countData = df_counts,
   colData = metadata,
-  design = ~ Origin + Condicion
+  design = ~ origin + condition
 )
-dds_origen <- DESeq(dds_origen[guardar, ])
+dds_origin <- DESeq(dds_origin[keep, ])
 
-res_origen_raw <- results(dds_origen, name = "Condicion_HCM_vs_Control", alpha = 0.05)
-fmt_origin <- format_deseq_results(res_origen_raw, genes)
-res_origen <- fmt_origin$full
-significativos_origen <- fmt_origin$significant
+res_origin_raw <- results(dds_origin, contrast = c("condition", "HCM", "Control"), alpha = 0.05)
+fmt_origin <- format_deseq_results(res_origin_raw, genes)
+res_origin <- fmt_origin$full
+sig_origin <- fmt_origin$significant
 
 write.csv(
-  significativos_origen,
+  sig_origin,
   file.path(TABLES_DIR, "hcm_vs_control_adj_origin.csv"),
   row.names = FALSE
 )
 ```
 
-### Ajustando por Origen y Almacenamiento
+### Adjusted by Tissue Origin and Storage Months
 
 ```{r model-origin-storage}
-dds_origen_almacenamiento <- DESeqDataSetFromMatrix(
-  countData = df,
+dds_origin_storage <- DESeqDataSetFromMatrix(
+  countData = df_counts,
   colData = metadata,
-  design = ~ Origin + almacenamiento_escalado + Condicion
+  design = ~ origin + storage_scaled + condition
 )
-dds_origen_almacenamiento <- DESeq(dds_origen_almacenamiento[guardar, ])
+dds_origin_storage <- DESeq(dds_origin_storage[keep, ])
 
-res_origen_almacenamiento_raw <- results(dds_origen_almacenamiento, name = "Condicion_HCM_vs_Control", alpha = 0.05)
-fmt_orig_stor <- format_deseq_results(res_origen_almacenamiento_raw, genes)
-res_origen_almacenamiento <- fmt_orig_stor$full
-significativos_origen_almacenamiento <- fmt_orig_stor$significant
+res_origin_storage_raw <- results(dds_origin_storage, contrast = c("condition", "HCM", "Control"), alpha = 0.05)
+fmt_orig_stor <- format_deseq_results(res_origin_storage_raw, genes)
+res_origin_storage <- fmt_orig_stor$full
+sig_origin_storage <- fmt_orig_stor$significant
 
 write.csv(
-  significativos_origen_almacenamiento,
+  sig_origin_storage,
   file.path(TABLES_DIR, "hcm_vs_control_adj_origin_storage.csv"),
   row.names = FALSE
 )
@@ -307,86 +307,86 @@ write.csv(
 
 ```{r volcano-unadjusted}
 p1 <- make_volcano_plot(
-  df = res_sin_ajustar,
+  df = res_unadjusted,
   title = "DEGs between HCM and Controls",
   subtitle = "Without Adjusting",
   p_cutoff_hline = 10e-23,
-  out_pdf = file.path(FIG_DIR, "volcano", "VolcanoPlot_SinAjustar2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_unadjusted.pdf")
 )
 p1
 ```
 
 ```{r volcano-storage}
 p2 <- make_volcano_plot(
-  df = res_almacenamiento,
+  df = res_storage,
   title = "DEGs between HCM and Controls",
   subtitle = "Adjusted by Months of Storage",
   p_cutoff_hline = 10e-17,
-  out_pdf = file.path(FIG_DIR, "volcano", "VolcanoPlot_Almacenamiento2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_adj_storage.pdf")
 )
 p2
 ```
 
 ```{r volcano-origin}
 p3 <- make_volcano_plot(
-  df = res_origen,
+  df = res_origin,
   title = "DEGs between HCM and Controls",
   subtitle = "Adjusted by Origin",
   p_cutoff_hline = 10e-13,
-  out_pdf = file.path(FIG_DIR, "volcano", "VolcanoPlot_Origen2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_adj_origin.pdf")
 )
 p3
 ```
 
 ```{r volcano-origin-storage}
 p4 <- make_volcano_plot(
-  df = res_origen_almacenamiento,
+  df = res_origin_storage,
   title = "DEGs between HCM and Controls",
   subtitle = "Adjusted by Months of Storage and Origin",
   p_cutoff_hline = 10e-9,
-  out_pdf = file.path(FIG_DIR, "volcano", "VolcanoPlot_Almacenamiento_Origen2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_adj_origin_storage.pdf")
 )
 p4
 ```
 
-## 7. HeatMap
+## 7. Heatmap (Top 30 DEGs)
 
 ```{r heatmap}
-top_significativos <- head(significativos_sin_ajustar, 30)
-top_genes <- top_significativos$geneID
+top_degs <- head(sig_unadjusted, 30)
+top_genes <- top_degs$geneID
 
 mat_subset <- assay(pca)[top_genes, ]
-etiquetas_genes <- ifelse(
-  is.na(top_significativos$gene_name),
-  top_significativos$geneID,
-  top_significativos$gene_name
+gene_labels <- ifelse(
+  is.na(top_degs$gene_name),
+  top_degs$geneID,
+  top_degs$gene_name
 )
 
 mat_scaled <- t(scale(t(mat_subset)))
 col_fun <- colorRamp2(c(-2, 0, 2), c("#2b83ba", "#ffffbf", "#d7191c"))
 
-annotation_col <- as.data.frame(colData(dds_sinajustar)[, c("Condicion"), drop = FALSE])
+annotation_col <- as.data.frame(colData(dds_unadjusted)[, c("condition"), drop = FALSE])
 
 h <- Heatmap(
   mat_scaled,
   name = "Z-score",
   col = col_fun,
-  column_split = annotation_col$Condicion,
+  column_split = annotation_col$condition,
   column_title_gp = gpar(fontsize = 11, fontface = "bold"),
   show_column_names = FALSE,
-  row_labels = etiquetas_genes,
+  row_labels = gene_labels,
   row_names_gp = gpar(fontsize = 10),
   cluster_rows = TRUE,
   cluster_columns = TRUE,
   rect_gp = gpar(col = NA)
 )
 
-pdf(file.path(FIG_DIR, "heatmap", "HeatMap2.0.pdf"), height = 8, width = 8)
+pdf(file.path(FIG_DIR, "heatmap", "heatmap_top30_degs.pdf"), height = 8, width = 8)
 draw(h, merge_legends = TRUE)
 dev.off()
 ```
 
-## 8. Información de sesión
+## 8. Session Info
 
 ```{r session-info}
 sessionInfo()

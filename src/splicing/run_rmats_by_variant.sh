@@ -1,18 +1,18 @@
 #!/bin/bash
 # ==============================================================================
-# Ejecución de rMATS estratificada por variante en MYBPC3 (diseño equilibrado)
+# Stratified rMATS splicing analysis per MYBPC3 variant (balanced cohort design)
 #
-# Entradas:
+# Inputs:
 #   - references/MYBPC3.gtf
-#   - config/private/cohorts_bam/grupos_variantes/bam_<VARIANTE>.txt
-#   - config/private/controles_priorizados.txt
+#   - config/private/cohorts_bam/variant_groups/bam_<VARIANT>.txt
+#   - config/private/prioritized_controls.txt
 #
-# Salidas:
-#   - results/splicing/rMATS_Por_Variante/<VARIANTE>/
+# Outputs:
+#   - results/splicing/rmats_by_variant/<VARIANT>/
 #
-# Uso:
-#   ./src/splicing/run_rmats_by_variant.sh            -> Ejecuta todas las variantes
-#   ./src/splicing/run_rmats_by_variant.sh E258K      -> Ejecuta solo la variante indicada
+# Usage:
+#   ./src/splicing/run_rmats_by_variant.sh            -> Run all variants
+#   ./src/splicing/run_rmats_by_variant.sh E258K      -> Run only the specified variant
 # ==============================================================================
 
 set -euo pipefail
@@ -45,35 +45,34 @@ else
 fi
 
 if [[ -z "${RMATS_PY}" || ! -f "${RMATS_PY}" ]]; then
-    echo "Error: No se encontró rmats.py en PATH ni en RMATS_CONDA_ENV." >&2
+    echo "Error: rmats.py not found in PATH or RMATS_CONDA_ENV." >&2
     exit 1
 fi
 
 GTF="${PROJECT_ROOT}/references/MYBPC3.gtf"
-GRUPOS_DIR="${PROJECT_ROOT}/config/private/cohorts_bam/grupos_variantes"
-CTRL_EQ_DIR="${GRUPOS_DIR}/controles_equilibrados"
-CONTROLS_LIST_FILE="${CONTROLS_LIST_FILE:-${PROJECT_ROOT}/config/private/controles_priorizados.txt}"
+GROUPS_DIR="${PROJECT_ROOT}/config/private/cohorts_bam/variant_groups"
+BALANCED_CTRL_DIR="${GROUPS_DIR}/balanced_controls"
+CONTROLS_LIST_FILE="${CONTROLS_LIST_FILE:-${PROJECT_ROOT}/config/private/prioritized_controls.txt}"
 
-OUT_BASE="${PROJECT_ROOT}/results/splicing/rMATS_Por_Variante"
-TMP_BASE="${PROJECT_ROOT}/results/splicing/tmp_rMATS"
+OUT_BASE="${PROJECT_ROOT}/results/splicing/rmats_by_variant"
+TMP_BASE="${PROJECT_ROOT}/results/splicing/tmp_rmats"
 
 # ------------------------------------------------------------------------------
-# CONFIGURACIÓN DE EQUILIBRADO DE CONTROLES:
-#   MIN_CONTROLES=1 -> Equilibrado estricto N vs N (1 vs 1, 2 vs 2, 3 vs 3)
-#   MIN_CONTROLES=3 -> Si se prefiere que las variantes de 1 paciente tengan
-#                      al menos 3 controles (1 vs 3) para mayor potencia
+# CONTROL BALANCING CONFIGURATION:
+#   MIN_CONTROLS=1 -> Strict N vs N matching (1 vs 1, 2 vs 2, 3 vs 3)
+#   MIN_CONTROLS=3 -> Ensure single-patient variants use at least 3 controls (1 vs 3)
 # ------------------------------------------------------------------------------
-MIN_CONTROLES="${MIN_CONTROLES:-1}"
+MIN_CONTROLS="${MIN_CONTROLS:-1}"
 NTHREADS="${NTHREADS:-16}"
 READ_LENGTH="${READ_LENGTH:-150}"
 
 if [[ ! -f "${CONTROLS_LIST_FILE}" ]]; then
-    echo "Error: No se encontró ${CONTROLS_LIST_FILE}." >&2
-    echo "Copia config/controles_priorizados.example.txt a config/private/controles_priorizados.txt con tus BAMs locales." >&2
+    echo "Error: ${CONTROLS_LIST_FILE} not found." >&2
+    echo "Copy config/prioritized_controls.example.txt to config/private/prioritized_controls.txt with your local BAM paths." >&2
     exit 1
 fi
 
-CONTROLES_PRIORIZADOS=()
+PRIORITIZED_CONTROLS=()
 while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
     line="$(echo "$line" | xargs)"
@@ -81,50 +80,50 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" != /* ]]; then
         line="${PROJECT_ROOT}/${line}"
     fi
-    CONTROLES_PRIORIZADOS+=("$line")
+    PRIORITIZED_CONTROLS+=("$line")
 done < "${CONTROLS_LIST_FILE}"
 
-if (( ${#CONTROLES_PRIORIZADOS[@]} == 0 )); then
-    echo "Error: ${CONTROLS_LIST_FILE} no contiene rutas de controles válidas." >&2
+if (( ${#PRIORITIZED_CONTROLS[@]} == 0 )); then
+    echo "Error: ${CONTROLS_LIST_FILE} contains no valid control BAM paths." >&2
     exit 1
 fi
 
-mkdir -p "$CTRL_EQ_DIR" "$OUT_BASE" "$TMP_BASE"
+mkdir -p "$BALANCED_CTRL_DIR" "$OUT_BASE" "$TMP_BASE"
 
-# Filtro opcional por argumento (ej: ./src/splicing/run_rmats_by_variant.sh E258K)
-FILTRO_VAR="${1:-}"
+# Optional variant filter argument (e.g., ./src/splicing/run_rmats_by_variant.sh E258K)
+VARIANT_FILTER="${1:-}"
 
 shopt -s nullglob
-for B2_FILE in "${GRUPOS_DIR}"/bam_*.txt; do
+for B2_FILE in "${GROUPS_DIR}"/bam_*.txt; do
     FILENAME=$(basename "$B2_FILE")
-    VARIANTE="${FILENAME#bam_}"
-    VARIANTE="${VARIANTE%.txt}"
+    VARIANT="${FILENAME#bam_}"
+    VARIANT="${VARIANT%.txt}"
 
-    if [[ -n "$FILTRO_VAR" && "$VARIANTE" != "$FILTRO_VAR" ]]; then
+    if [[ -n "$VARIANT_FILTER" && "$VARIANT" != "$VARIANT_FILTER" ]]; then
         continue
     fi
 
-    # Contar cuántos pacientes (BAMs separados por coma) tiene esta variante
-    N_PACIENTES=$(awk -F',' '{print NF}' "$B2_FILE" | head -n 1)
+    # Count how many patient BAMs (comma-separated) belong to this variant
+    N_PATIENTS=$(awk -F',' '{print NF}' "$B2_FILE" | head -n 1)
 
-    # Determinar el número de controles a usar (N vs N, respetando MIN_CONTROLES)
-    N_CTRL=$N_PACIENTES
-    if (( N_CTRL < MIN_CONTROLES )); then
-        N_CTRL=$MIN_CONTROLES
+    # Determine number of controls to use (N vs N, respecting MIN_CONTROLS)
+    N_CTRL=$N_PATIENTS
+    if (( N_CTRL < MIN_CONTROLS )); then
+        N_CTRL=$MIN_CONTROLS
     fi
 
-    # Generar archivo de controles equilibrado para esta variante
-    B1_FILE="${CTRL_EQ_DIR}/controles_${VARIANTE}.txt"
-    SELECTED_CTRLS=("${CONTROLES_PRIORIZADOS[@]:0:$N_CTRL}")
+    # Write balanced control list for this variant
+    B1_FILE="${BALANCED_CTRL_DIR}/controls_${VARIANT}.txt"
+    SELECTED_CTRLS=("${PRIORITIZED_CONTROLS[@]:0:$N_CTRL}")
     (IFS=','; echo "${SELECTED_CTRLS[*]}") > "$B1_FILE"
 
-    OD="${OUT_BASE}/${VARIANTE}"
+    OD="${OUT_BASE}/${VARIANT}"
     if [[ -s "${OD}/summary.txt" ]]; then
-        echo " Variante ${VARIANTE} ya procesada anteriormente. Omitiendo..."
+        echo "Variant ${VARIANT} already processed. Skipping..."
         continue
     fi
 
-    TMP="${TMP_BASE}/${VARIANTE}"
+    TMP="${TMP_BASE}/${VARIANT}"
     mkdir -p "$OD" "$TMP"
 
     "$PYTHON_BIN" "$RMATS_PY" \
@@ -140,8 +139,8 @@ for B2_FILE in "${GRUPOS_DIR}"/bam_*.txt; do
         --cstat 0.0001 \
         --novelSS
 
-    # Limpiar carpeta temporal tras terminar la variante
+    # Clean up temporary folder once the variant finishes
     rm -rf "$TMP"
 done
 
-echo "Análisis completado. Resultados guardados en: ${OUT_BASE}"
+echo "Analysis completed. Results saved to: ${OUT_BASE}"

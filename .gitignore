@@ -1,4 +1,4 @@
-# --- Secretos y entorno local ---
+# --- Secrets and local environment ---
 .env
 .env.*
 !.env.example
@@ -8,7 +8,7 @@
 *secret*
 .agent/
 
-# --- Entornos virtuales y cachés ---
+# --- Virtual environments and caches ---
 .venv/
 venv/
 .conda/
@@ -21,7 +21,7 @@ __pycache__/
 .Rproj.user/
 *.Ruserdata
 
-# --- Temporales del SO / Office / disco externo ---
+# --- OS / Office / external drive temp files ---
 .DS_Store
 Thumbs.db
 ~$*
@@ -31,7 +31,7 @@ Thumbs.db
 *.tmp
 tmp/
 
-# --- Datos genómicos, matrices y binarios pesados ---
+# --- Genomic data, count matrices, and large binaries ---
 *.bam
 *.bai
 *.cram
@@ -51,7 +51,7 @@ tmp/
 *.rds
 *.RData
 
-# --- Datos clínicos, metadatos privados y hojas de cálculo ---
+# --- Clinical data, private metadata, and spreadsheets ---
 *.xlsx
 *.xls
 *.ods
@@ -60,7 +60,7 @@ tmp/
 *Serena*
 *.html
 
-# --- Carpetas privadas, resultados, logs y archivo ---
+# --- Private directories, outputs, logs, and local archives ---
 data/
 results/
 logs/

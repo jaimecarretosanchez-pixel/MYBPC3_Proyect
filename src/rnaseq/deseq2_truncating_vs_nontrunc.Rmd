@@ -8,7 +8,7 @@ date: "2026-10-02"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-## 1. Librerías y configuración de rutas
+## 1. Libraries and Path Configuration
 
 ```{r libraries, message=FALSE, warning=FALSE}
 library(DESeq2)
@@ -46,8 +46,8 @@ for (f in c(COUNTS_FILE, GENES_FILE, METADATA_FILE)) {
   if (!file.exists(f)) {
     stop(
       paste0(
-        "No se encontró el archivo requerido: ", f,
-        "\nConsulta config/samples_metadata.example.tsv y .env.example."
+        "Required input file not found: ", f,
+        "\nSee config/samples_metadata.example.tsv and .env.example."
       ),
       call. = FALSE
     )
@@ -55,7 +55,7 @@ for (f in c(COUNTS_FILE, GENES_FILE, METADATA_FILE)) {
 }
 ```
 
-## 2. Funciones auxiliares
+## 2. Helper Functions
 
 ```{r helpers}
 format_deseq_results <- function(res_obj, genes_df) {
@@ -91,13 +91,13 @@ make_volcano_plot <- function(df, title, subtitle, p_cutoff = 10e-6, fc_cutoff =
   names(keyvals)[keyvals == "#457B9D"] <- "Underexpressed"
   names(keyvals)[keyvals == "grey60"] <- "NS"
 
-  genes_a_etiquetar <- df$gene_name[sig_strict & sig_p & sig_fc]
-  genes_a_etiquetar <- genes_a_etiquetar[!is.na(genes_a_etiquetar)]
+  label_genes <- df$gene_name[sig_strict & sig_p & sig_fc]
+  label_genes <- label_genes[!is.na(label_genes)]
 
   p <- EnhancedVolcano(
     df,
     lab = df$gene_name,
-    selectLab = genes_a_etiquetar,
+    selectLab = label_genes,
     x = "log2FoldChange",
     y = "pvalue",
     colCustom = keyvals,
@@ -122,7 +122,7 @@ make_volcano_plot <- function(df, title, subtitle, p_cutoff = 10e-6, fc_cutoff =
 }
 ```
 
-## 3. Carga de datos y preparación de cohortes
+## 3. Load Count Matrix and Prepare Variant Class Cohorts
 
 ```{r load-data}
 counts <- read.csv(COUNTS_FILE) %>%
@@ -134,243 +134,243 @@ genes <- read.csv(GENES_FILE) %>%
 
 metadata <- read.csv(METADATA_FILE, sep = "\t") %>%
   mutate(
-    Condicion = factor(grupo_0ctrl_1pac, levels = c(0, 1), labels = c("Control", "HCM")),
-    Origin = factor(
-      Origen_muestra_tejido_txt,
-      levels = c("3. Exitus", "1. Miectomia", "2. Trasplante"),
+    condition = factor(disease_status, levels = c(0, 1), labels = c("Control", "HCM")),
+    origin = factor(
+      tissue_origin,
+      levels = c("Exitus", "Myectomy", "Transplant"),
       labels = c("Exitus", "Myectomy", "Transplant")
     ),
-    Truncante = factor(
-      truncanteLoF1_NOtruncante0_ctrl2,
+    variant_class = factor(
+      variant_class,
       levels = c(0, 1, 2),
-      labels = c("No Truncante", "Truncante", "Control")
+      labels = c("Non-Truncating", "Truncating", "Control")
     )
   )
 
-metadata$Storage_Category <- cut(
-  metadata$almacenamiento_meses,
+metadata$storage_category <- cut(
+  metadata$storage_months,
   breaks = c(-Inf, 6, 36, Inf),
   labels = c("Short (<6m)", "Medium (6-36m)", "Long (>36m)"),
   include.lowest = TRUE
 )
 
-# Intersección y alineación estricta entre cuentas y metadatos
-muestras <- intersect(colnames(counts), metadata$ID_CSS_NOVOGENE)
-df_counts <- counts[, muestras]
+# Strict intersection and sample order alignment between counts and metadata
+samples <- intersect(colnames(counts), metadata$sample_id)
+df_counts <- counts[, samples]
 metadata <- metadata %>%
-  filter(ID_CSS_NOVOGENE %in% muestras) %>%
-  arrange(match(ID_CSS_NOVOGENE, colnames(df_counts))) %>%
-  column_to_rownames(var = "ID_CSS_NOVOGENE")
+  filter(sample_id %in% samples) %>%
+  arrange(match(sample_id, colnames(df_counts))) %>%
+  column_to_rownames(var = "sample_id")
 ```
 
 ```{r dds-setup}
-metadata$Truncante <- droplevels(factor(metadata$Truncante))
-metadata$Truncante <- relevel(metadata$Truncante, ref = "Control")
+metadata$variant_class <- droplevels(factor(metadata$variant_class))
+metadata$variant_class <- relevel(metadata$variant_class, ref = "Control")
 metadata <- metadata %>%
-  mutate(almacenamiento_escalado = as.numeric(scale(almacenamiento_meses)))
+  mutate(storage_scaled = as.numeric(scale(storage_months)))
 
 dds <- DESeqDataSetFromMatrix(
   countData = df_counts,
   colData = metadata,
-  design = ~ Truncante
+  design = ~ variant_class
 )
 
-guardar <- rowSums(counts(dds) >= 10) >= 3
-dds <- dds[guardar, ]
+keep <- rowSums(counts(dds) >= 10) >= 3
+dds <- dds[keep, ]
 ```
 
-## 4. Modelo sin ajustar
+## 4. Unadjusted Model
 
 ```{r model-unadjusted}
-dds_sinajustar <- DESeq(dds)
+dds_unadjusted <- DESeq(dds)
 
-res_sin_ajustar_truncante_vs_no_raw <- results(
-  dds_sinajustar,
-  contrast = c("Truncante", "Truncante", "No Truncante"),
+res_unadj_tc_raw <- results(
+  dds_unadjusted,
+  contrast = c("variant_class", "Truncating", "Control"),
   alpha = 0.05
 )
-res_sin_ajustar_Truncante_vs_Control_raw <- results(
-  dds_sinajustar,
-  name = "Truncante_Truncante_vs_Control",
+res_unadj_nc_raw <- results(
+  dds_unadjusted,
+  contrast = c("variant_class", "Non-Truncating", "Control"),
   alpha = 0.05
 )
-res_sin_ajustar_No_vs_Control_raw <- results(
-  dds_sinajustar,
-  name = "Truncante_No.Truncante_vs_Control",
+res_unadj_tn_raw <- results(
+  dds_unadjusted,
+  contrast = c("variant_class", "Truncating", "Non-Truncating"),
   alpha = 0.05
 )
 
-fmt_tc <- format_deseq_results(res_sin_ajustar_Truncante_vs_Control_raw, genes)
-fmt_nc <- format_deseq_results(res_sin_ajustar_No_vs_Control_raw, genes)
-fmt_tn <- format_deseq_results(res_sin_ajustar_truncante_vs_no_raw, genes)
+fmt_tc <- format_deseq_results(res_unadj_tc_raw, genes)
+fmt_nc <- format_deseq_results(res_unadj_nc_raw, genes)
+fmt_tn <- format_deseq_results(res_unadj_tn_raw, genes)
 
-res_sin_ajustar_Truncante_vs_Control <- fmt_tc$full
-res_sin_ajustar_No_vs_Control <- fmt_nc$full
-res_sin_ajustar_truncante_vs_no <- fmt_tn$full
+res_unadj_trunc_ctrl <- fmt_tc$full
+res_unadj_nontrunc_ctrl <- fmt_nc$full
+res_unadj_trunc_nontrunc <- fmt_tn$full
 
-significativos_Trucantes_Control <- fmt_tc$significant
-significativos_No_Control <- fmt_nc$significant
-significativos_Truncante_NoTruncante <- fmt_tn$significant
+sig_trunc_ctrl <- fmt_tc$significant
+sig_nontrunc_ctrl <- fmt_nc$significant
+sig_trunc_nontrunc <- fmt_tn$significant
 
 write.csv(
-  significativos_Trucantes_Control,
+  sig_trunc_ctrl,
   file.path(TABLES_DIR, "truncating_vs_control_unadjusted.csv"),
   row.names = FALSE
 )
 write.csv(
-  significativos_No_Control,
+  sig_nontrunc_ctrl,
   file.path(TABLES_DIR, "nontruncating_vs_control_unadjusted.csv"),
   row.names = FALSE
 )
 write.csv(
-  significativos_Truncante_NoTruncante,
+  sig_trunc_nontrunc,
   file.path(TABLES_DIR, "truncating_vs_nontruncating_unadjusted.csv"),
   row.names = FALSE
 )
 ```
 
-### Volcano Plots (modelo sin ajustar)
+### Volcano Plots (Unadjusted Model)
 
 ```{r volcano-unadj-trunc-ctrl}
 a <- make_volcano_plot(
-  df = res_sin_ajustar_Truncante_vs_Control,
+  df = res_unadj_trunc_ctrl,
   title = "DEGs between Truncating and Controls",
   subtitle = "Without Adjusting",
   p_cutoff_hline = 10e-23,
-  out_pdf = file.path(FIG_DIR, "volcano", "Truncante_Control_Sinajustar_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_truncating_vs_control_unadjusted.pdf")
 )
 a
 ```
 
 ```{r volcano-unadj-nontrunc-ctrl}
 b <- make_volcano_plot(
-  df = res_sin_ajustar_No_vs_Control,
-  title = "DEGs between No Truncating and Controls",
+  df = res_unadj_nontrunc_ctrl,
+  title = "DEGs between Non-Truncating and Controls",
   subtitle = "Without Adjusting",
   p_cutoff_hline = 10e-12,
-  out_pdf = file.path(FIG_DIR, "volcano", "NoTrucante_Control_Sinajustar_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_nontruncating_vs_control_unadjusted.pdf")
 )
 b
 ```
 
 ```{r volcano-unadj-trunc-nontrunc}
 c <- make_volcano_plot(
-  df = res_sin_ajustar_truncante_vs_no,
-  title = "DEGs between Truncating and No Truncating",
+  df = res_unadj_trunc_nontrunc,
+  title = "DEGs between Truncating and Non-Truncating",
   subtitle = "Without Adjusting",
   p_cutoff_hline = 10e-7,
-  out_pdf = file.path(FIG_DIR, "volcano", "Truncante_No_Sinajustar_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_truncating_vs_nontruncating_unadjusted.pdf")
 )
 c
 ```
 
-## 5. Modelo ajustando por Almacenamiento
+## 5. Model Adjusted by Storage Months
 
 ```{r model-storage}
-dds_almacenamiento <- DESeqDataSetFromMatrix(
+dds_storage <- DESeqDataSetFromMatrix(
   countData = df_counts,
   colData = metadata,
-  design = ~ almacenamiento_escalado + Truncante
+  design = ~ storage_scaled + variant_class
 )
-dds_almacenamiento <- DESeq(dds_almacenamiento[guardar, ])
+dds_storage <- DESeq(dds_storage[keep, ])
 
-res_almacenamiento_Truncante_Control_raw <- results(
-  dds_almacenamiento,
-  name = "Truncante_Truncante_vs_Control",
+res_stor_tc_raw <- results(
+  dds_storage,
+  contrast = c("variant_class", "Truncating", "Control"),
   alpha = 0.05
 )
-res_almacenamiento_No_control_raw <- results(
-  dds_almacenamiento,
-  name = "Truncante_No.Truncante_vs_Control",
+res_stor_nc_raw <- results(
+  dds_storage,
+  contrast = c("variant_class", "Non-Truncating", "Control"),
   alpha = 0.05
 )
-res_almacenamiento_truncante_no_raw <- results(
-  dds_almacenamiento,
-  contrast = c("Truncante", "Truncante", "No Truncante"),
+res_stor_tn_raw <- results(
+  dds_storage,
+  contrast = c("variant_class", "Truncating", "Non-Truncating"),
   alpha = 0.05
 )
 
-fmt_stor_tc <- format_deseq_results(res_almacenamiento_Truncante_Control_raw, genes)
-fmt_stor_nc <- format_deseq_results(res_almacenamiento_No_control_raw, genes)
-fmt_stor_tn <- format_deseq_results(res_almacenamiento_truncante_no_raw, genes)
+fmt_stor_tc <- format_deseq_results(res_stor_tc_raw, genes)
+fmt_stor_nc <- format_deseq_results(res_stor_nc_raw, genes)
+fmt_stor_tn <- format_deseq_results(res_stor_tn_raw, genes)
 
-res_almacenamiento_Truncante_Control <- fmt_stor_tc$full
-res_almacenamiento_No_control <- fmt_stor_nc$full
-res_almacenamiento_truncante_no <- fmt_stor_tn$full
+res_stor_trunc_ctrl <- fmt_stor_tc$full
+res_stor_nontrunc_ctrl <- fmt_stor_nc$full
+res_stor_trunc_nontrunc <- fmt_stor_tn$full
 
-significativos_almacenamiento_Truncante_Control <- fmt_stor_tc$significant
-significativos_almacenamiento_NoTruncate_Control <- fmt_stor_nc$significant
-significativos_almacenamiento_Truncante_NoTruncante <- fmt_stor_tn$significant
+sig_stor_trunc_ctrl <- fmt_stor_tc$significant
+sig_stor_nontrunc_ctrl <- fmt_stor_nc$significant
+sig_stor_trunc_nontrunc <- fmt_stor_tn$significant
 
 write.csv(
-  significativos_almacenamiento_Truncante_Control,
+  sig_stor_trunc_ctrl,
   file.path(TABLES_DIR, "truncating_vs_control_adj_storage.csv"),
   row.names = FALSE
 )
 write.csv(
-  significativos_almacenamiento_NoTruncate_Control,
+  sig_stor_nontrunc_ctrl,
   file.path(TABLES_DIR, "nontruncating_vs_control_adj_storage.csv"),
   row.names = FALSE
 )
 write.csv(
-  significativos_almacenamiento_Truncante_NoTruncante,
+  sig_stor_trunc_nontrunc,
   file.path(TABLES_DIR, "truncating_vs_nontruncating_adj_storage.csv"),
   row.names = FALSE
 )
 ```
 
-### Volcano Plots (ajustado por almacenamiento)
+### Volcano Plots (Adjusted by Storage Months)
 
 ```{r volcano-stor-trunc-ctrl}
 d <- make_volcano_plot(
-  df = res_almacenamiento_Truncante_Control,
+  df = res_stor_trunc_ctrl,
   title = "DEGs between Truncating and Controls",
   subtitle = "Adjusted by Months of Storage",
   p_cutoff_hline = 10e-17,
-  out_pdf = file.path(FIG_DIR, "volcano", "Truncante_Control_Almacenamiento_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_truncating_vs_control_adj_storage.pdf")
 )
 d
 ```
 
 ```{r volcano-stor-nontrunc-ctrl}
 e <- make_volcano_plot(
-  df = res_almacenamiento_No_control,
-  title = "DEGs between No Truncating and Controls",
+  df = res_stor_nontrunc_ctrl,
+  title = "DEGs between Non-Truncating and Controls",
   subtitle = "Adjusted by Months of Storage",
   p_cutoff_hline = 10e-13,
-  out_pdf = file.path(FIG_DIR, "volcano", "NoTrucante_Control_Almacenamiento_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_nontruncating_vs_control_adj_storage.pdf")
 )
 e
 ```
 
 ```{r volcano-stor-trunc-nontrunc}
 f <- make_volcano_plot(
-  df = res_almacenamiento_truncante_no,
-  title = "DEGs between Truncating and No Truncating",
+  df = res_stor_trunc_nontrunc,
+  title = "DEGs between Truncating and Non-Truncating",
   subtitle = "Adjusted by Months of Storage",
   p_cutoff_hline = 10e-7,
-  out_pdf = file.path(FIG_DIR, "volcano", "Truncante_No_Almacenamiento_2.0.pdf")
+  out_pdf = file.path(FIG_DIR, "volcano", "volcano_truncating_vs_nontruncating_adj_storage.pdf")
 )
 f
 ```
 
-## 6. Diagrama de Venn
+## 6. Venn Diagram
 
 ```{r venn}
-lista_venn <- list(
-  "Truncating" = significativos_Trucantes_Control$gene_name,
-  "No Truncating" = significativos_No_Control$gene_name
+venn_lists <- list(
+  "Truncating" = sig_trunc_ctrl$gene_name,
+  "Non-Truncating" = sig_nontrunc_ctrl$gene_name
 )
 
-venn <- ggVennDiagram(lista_venn) +
+venn <- ggVennDiagram(venn_lists) +
   scale_fill_gradient(low = "white", high = "royalblue") +
   theme_minimal() +
   scale_x_continuous(expand = expansion(mult = 0.1)) +
   coord_cartesian(clip = "off") +
-  ggtitle("DEGs: Truncating vs No Truncating")
+  ggtitle("DEGs: Truncating vs Non-Truncating")
 
 ggsave(
-  filename = file.path(FIG_DIR, "venn", "Truncantes_NoTruncantes_2.0.pdf"),
+  filename = file.path(FIG_DIR, "venn", "venn_truncating_vs_nontruncating.pdf"),
   plot = venn,
   width = 8,
   height = 7,
@@ -378,7 +378,7 @@ ggsave(
 )
 ```
 
-## 7. Información de sesión
+## 7. Session Info
 
 ```{r session-info}
 sessionInfo()
