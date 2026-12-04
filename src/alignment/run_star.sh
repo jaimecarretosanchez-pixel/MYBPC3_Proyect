@@ -1,4 +1,16 @@
 #!/bin/bash
+# ==============================================================================
+# Alineamiento paired-end de lecturas RNA-seq con STAR e indexado con samtools
+#
+# Variables requeridas (vía entorno o .env en la raíz del proyecto):
+#   STAR_GENOME_DIR   Directorio del índice genómico de STAR (GRCh38)
+#   RAW_FASTQ_DIR     Directorio con pares *_1.fq.gz y *_2.fq.gz
+#
+# Variables opcionales:
+#   OUT_DIR           Salida de BAMs (por defecto: data/alignment/samples/Enfermos)
+#   STAR_TMP_BASE     Directorio temporal para STAR (por defecto: /tmp)
+#   THREADS           Hilos de ejecución (por defecto: 10)
+# ==============================================================================
 
 set -euo pipefail
 
@@ -7,6 +19,21 @@ ulimit -n 65536
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+
+if [[ -f "${PROJECT_ROOT}/.env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+        if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            key="${BASH_REMATCH[1]}"
+            val="${BASH_REMATCH[2]}"
+            val="${val%\"}" ; val="${val#\"}"
+            val="${val%\'}" ; val="${val#\'}"
+            if [[ -z "${!key:-}" ]]; then
+                export "$key=$val"
+            fi
+        fi
+    done < "${PROJECT_ROOT}/.env"
+fi
 
 STAR_GENOME_DIR="${STAR_GENOME_DIR:-}"
 RAW_FASTQ_DIR="${RAW_FASTQ_DIR:-}"

@@ -1,17 +1,41 @@
 #!/bin/bash
-# Script para generar Sashimi Plots estratificados por variante en MYBPC3
-# Basado en la lógica de rmats-sashimi.sh adaptado a grupos equilibrados
+# ==============================================================================
+# Generación de Sashimi Plots estratificados por variante en MYBPC3
+#
+# Entradas:
+#   - results/splicing/rMATS_Por_Variante/<VARIANTE>/*.MATS.JC.txt
+#   - config/private/cohorts_bam/grupos_variantes/bam_<VARIANTE>.txt
+#   - config/private/cohorts_bam/grupos_variantes/controles_equilibrados/controles_<VARIANTE>.txt
+#
+# Salidas:
+#   - results/splicing/Sashimi_Plots_Por_Variante/<VARIANTE>/
 #
 # Uso:
 #   ./src/splicing/run_sashimi_by_variant.sh                  -> Procesa todas las variantes
 #   ./src/splicing/run_sashimi_by_variant.sh E258K            -> Procesa solo E258K
 #   ./src/splicing/run_sashimi_by_variant.sh E258K SE         -> Procesa solo el evento SE de E258K
+# ==============================================================================
 
 set -euo pipefail
 
 # 1. RUTAS Y CONFIGURACIÓN
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+
+if [[ -f "${PROJECT_ROOT}/.env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+        if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            key="${BASH_REMATCH[1]}"
+            val="${BASH_REMATCH[2]}"
+            val="${val%\"}" ; val="${val#\"}"
+            val="${val%\'}" ; val="${val#\'}"
+            if [[ -z "${!key:-}" ]]; then
+                export "$key=$val"
+            fi
+        fi
+    done < "${PROJECT_ROOT}/.env"
+fi
 
 if [[ -n "${SASHIMI_CONDA_ENV:-}" && -x "${SASHIMI_CONDA_ENV}/bin/rmats2sashimiplot" ]]; then
     export PATH="${SASHIMI_CONDA_ENV}/bin:${PATH}"

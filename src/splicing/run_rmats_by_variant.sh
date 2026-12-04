@@ -1,14 +1,39 @@
 #!/bin/bash
-
-# Script para ejecutar rMATS estratificado por variante en MYBPC3 (Equilibrado)
+# ==============================================================================
+# Ejecución de rMATS estratificada por variante en MYBPC3 (diseño equilibrado)
+#
+# Entradas:
+#   - references/MYBPC3.gtf
+#   - config/private/cohorts_bam/grupos_variantes/bam_<VARIANTE>.txt
+#   - config/private/controles_priorizados.txt
+#
+# Salidas:
+#   - results/splicing/rMATS_Por_Variante/<VARIANTE>/
+#
 # Uso:
 #   ./src/splicing/run_rmats_by_variant.sh            -> Ejecuta todas las variantes
 #   ./src/splicing/run_rmats_by_variant.sh E258K      -> Ejecuta solo la variante indicada
+# ==============================================================================
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${PROJECT_ROOT:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
+
+if [[ -f "${PROJECT_ROOT}/.env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+        if [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+            key="${BASH_REMATCH[1]}"
+            val="${BASH_REMATCH[2]}"
+            val="${val%\"}" ; val="${val#\"}"
+            val="${val%\'}" ; val="${val#\'}"
+            if [[ -z "${!key:-}" ]]; then
+                export "$key=$val"
+            fi
+        fi
+    done < "${PROJECT_ROOT}/.env"
+fi
 
 if [[ -n "${RMATS_CONDA_ENV:-}" && -d "${RMATS_CONDA_ENV}/bin" ]]; then
     export PATH="${RMATS_CONDA_ENV}/bin:${PATH}"
